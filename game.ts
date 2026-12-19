@@ -136,13 +136,39 @@ function panel(
   }
 }
 const rank = () => (data.won ? "Генин" : "Ученик") + "  •  Ур. " + data.level;
+const expand = document.querySelector<HTMLButtonElement>("#expand")!;
+const installed = matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+const root = document.documentElement;
+const installTip = "Чтобы убрать панель браузера, добавь игру на главный экран и открой с иконки. На iPhone в Safari нажми «Поделиться» → «На экран Домой». На Android в меню Chrome выбери «Установить приложение» или «Добавить на главный экран».";
+
+async function fullscreen(manual: boolean) {
+  if (document.fullscreenElement || installed.matches) return;
+  try {
+    await root.requestFullscreen({ navigationUI: "hide" });
+  } catch {
+    // The browser may reserve fullscreen for video or deny this request.
+    if (manual) window.alert(installTip);
+  }
+}
+function refreshExpand() {
+  expand.hidden = installed.matches || !!document.fullscreenElement;
+  expand.textContent = document.fullscreenEnabled ? "На весь экран" : "Как убрать панели?";
+}
+expand.onclick = () => fullscreen(true);
+installed.addEventListener("change", refreshExpand);
+document.addEventListener("fullscreenchange", refreshExpand);
+refreshExpand();
+
 function menu() {
   stage = -1;
   panel(
     "<small>ДЕРЕВНЯ СКРЫТОЙ ПЛОТИНЫ</small><h1>БОБРУТО</h1><h2>ПУТЬ НИНДЗЯ</h2>",
     rank() + "<br>Глава 1 · Выпускной экзамен",
     [
-      ["Начать экзамен  ▶", () => start(0)],
+      ["Начать экзамен  ▶", () => {
+        if (navigator.maxTouchPoints && document.fullscreenEnabled) void fullscreen(false);
+        start(0);
+      }],
       ["?", help],
     ],
     true,

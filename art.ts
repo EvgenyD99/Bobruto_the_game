@@ -77,6 +77,13 @@ function sprite(i: number, s: number) {
   const [x, y, w, h, ax, ay] = frames[i];
   c.drawImage(atlas, x, y, w, h, (x - ax) * s, (y - ay) * s, w * s, h * s);
 }
+// The arena fills the viewport. Keep sprite proportions independent of its aspect ratio.
+let aspect = 1;
+new ResizeObserver(([entry]) => {
+  const {width, height} = entry.contentRect;
+  if (width && height) aspect = (height * 1280) / (width * 720);
+}).observe(document.querySelector("main")!);
+
 export function hero(
   x: number,
   y: number,
@@ -89,7 +96,7 @@ export function hero(
 ) {
   c.save();
   c.translate(x, y);
-  c.scale(scale, Math.abs(scale));
+  c.scale(scale * Math.min(aspect, 1), Math.abs(scale) / Math.max(aspect, 1));
   dot(0, -2, 47, 10, "#48233566");
   const i =
     attack > 0.68
@@ -137,6 +144,7 @@ export function puppet(
 ) {
   c.save();
   c.translate(x, y);
+  c.scale(Math.min(aspect, 1), 1 / Math.max(aspect, 1));
   dot(0, 0, boss ? 75 : 33, boss ? 17 : 8, "#50203066");
   c.rotate(Math.sin(performance.now() / 210 + x * 0.01) * 0.04);
   if (hit) c.filter = "brightness(1.7)";

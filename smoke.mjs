@@ -34,6 +34,14 @@ try {
       );
     await waitTask(mobile ? "Удар" : "палкой");
     if (mobile) {
+      await page.waitForFunction(() => !!document.fullscreenElement);
+    }
+    await page.waitForFunction(() => {
+      const rect = document.querySelector("canvas").getBoundingClientRect();
+      return rect.left === 0 && rect.top === 0 &&
+        rect.width === innerWidth && rect.height === innerHeight;
+    });
+    if (mobile) {
       const session = await page.context().newCDPSession(page);
       const { x, y, width, height } = await page.locator("main").boundingBox();
       const touch = (type, ...ps) =>
