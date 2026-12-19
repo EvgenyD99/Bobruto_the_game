@@ -24,6 +24,7 @@ let data = {
   tail: false,
   awake: false,
   won: false,
+  bossRetry: null as { kills: number; elapsed: number } | null,
 };
 try {
   Object.assign(data, JSON.parse(localStorage.getItem(saveKey) || "{}"));
@@ -169,6 +170,13 @@ installed.addEventListener("change", refreshExpand);
 document.addEventListener("fullscreenchange", refreshExpand);
 refreshExpand();
 
+const bossStage = 7;
+
+function retryBoss() {
+  if (data.bossRetry) ({ kills, elapsed } = data.bossRetry);
+  start(bossStage);
+}
+
 function menu() {
   stage = -1;
   panel(
@@ -176,14 +184,18 @@ function menu() {
     rank() + "<br>Глава 1 · Выпускной экзамен",
     [
       [
-        "Начать экзамен  ▶",
+        data.bossRetry ? "Реванш со Стражем" : "Начать экзамен  ▶",
         () => {
           if (navigator.maxTouchPoints && document.fullscreenEnabled)
             void fullscreen(false);
-          start(0);
+          if (data.bossRetry) retryBoss();
+          else start(0);
         },
       ],
       ["?", help],
+      ...(data.bossRetry
+        ? [["Начать экзамен заново", () => start(0)] as [string, () => void]]
+        : []),
     ],
     true,
   );
@@ -199,7 +211,9 @@ function pause() {
   if (stage >= 0 && !screen.childElementCount)
     panel(
       "<h2>Перерыв на рамен</h2>",
-      "Уровень и умения сохранены. Выход завершит попытку.",
+      data.bossRetry
+        ? "Реванш доступен в меню. Бой начнётся заново."
+        : "Уровень и умения сохранены. Выход завершит попытку.",
       [
         ["Продолжить", () => {}],
         ["В меню", menu],
@@ -223,10 +237,17 @@ function start(n: number, round = 0) {
   enemies = [];
   timer = 0;
   notice = "";
-  if (!n) {
+  if (n === 0) {
+    if (data.bossRetry) {
+      data.bossRetry = null;
+      save();
+    }
+    elapsed = kills = 0;
+  }
+  if (n === 0 || n === bossStage) {
     hp = maxHP();
     chakra = maxMP();
-    elapsed = kills = walk = rage = power = inv = spin = combo = 0;
+    walk = rage = power = inv = spin = combo = 0;
     dash = -1;
     dir = 1;
     cooldown.fill(0);
@@ -241,11 +262,8 @@ function start(n: number, round = 0) {
         n === 0 ? 50 : 30,
       ),
     );
-  else if (n === 7) {
+  else if (n === bossStage) {
     enemies.push(new Doll(900, 400, "boss", 1900));
-    hp = maxHP();
-    chakra = maxMP();
-    rage = 0;
   } else {
     if (n === 6) {
       data.tail = true;
@@ -274,7 +292,8 @@ function next() {
     start(stage, pack + 1);
     return;
   }
-  if (stage === 7) {
+  if (stage === bossStage) {
+    data.bossRetry = null;
     data.won = true;
     data.level = 6;
     save();
@@ -373,10 +392,17 @@ function hurt(n: number) {
   inv = 0.72;
   rage = Math.min(100, rage + 15);
   beep(102);
-  if (hp <= 0)
+  if (hp <= 0) {
+    const atBoss = stage === bossStage;
+    if (atBoss) {
+      data.bossRetry = { kills, elapsed };
+      save();
+    }
     panel(
       "<h2>Бобруто вырубился</h2>",
-      "Куклы требуют пересдачи. " +
+      (atBoss
+        ? "Волны пройдены. Остался только Страж!<br>"
+        : "Куклы требуют пересдачи. ") +
         rank() +
         "<br>Побеждено кукол: " +
         kills +
@@ -384,10 +410,13 @@ function hurt(n: number) {
         Math.floor(elapsed) +
         " с<br>Уровень и способности сохранены.",
       [
-        ["Повторить", () => start(0)],
+        atBoss
+          ? ["Реванш со Стражем", retryBoss]
+          : ["Повторить", () => start(0)],
         ["Меню", menu],
       ],
     );
+  }
 }
 function hit(d: Doll, n: number) {
   d.hp -= n * (power > 0 ? 2 : 1);
@@ -466,7 +495,13 @@ function tick(dt: number) {
         if (!d.boss) move(d, unit(d.x - player.x, d.y - player.y), 90);
       }
   }
-  if (data.awake && stage === 7 && rage >= 100 && held("KeyR") && power <= 0) {
+  if (
+    data.awake &&
+    stage === bossStage &&
+    rage >= 100 &&
+    held("KeyR") &&
+    power <= 0
+  ) {
     power = 9;
     rage = 0;
     beep(150);
@@ -656,7 +691,10 @@ function draw() {
   c.stroke();
   dot(146 + stick.x * 57, 565 + stick.y * 57, 42, 42, "#ffefe3ad");
   buttons.forEach(([bx, by, r], i) => {
-    if ((i === 3 && !data.tail) || (i === 4 && (!data.awake || stage !== 7)))
+    if (
+      (i === 3 && !data.tail) ||
+      (i === 4 && (!data.awake || stage !== bossStage))
+    )
       return;
     const disabled =
       cooldown[i] > 0 || (i === 3 && chakra < 20) || (i === 4 && rage < 100);

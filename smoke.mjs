@@ -74,6 +74,14 @@ try {
     await page.context().setOffline(true);
     await page.goto(url);
     await page.getByText("Начать экзамен", { exact: false }).waitFor();
+    await page.evaluate(() => localStorage.setItem("bobruto-v1", JSON.stringify({
+      level: 5, tail: true, bossRetry: {kills: 49, elapsed: 150}
+    })));
+    await page.reload();
+    const retry = page.getByRole("button", {name: "Реванш со Стражем"});
+    if (mobile) await retry.tap();
+    else await retry.click();
+    await waitTask("Деревянный страж");
     assert.deepEqual(errors, []);
     console.log(
       mobile ? "Touch" : "Keyboard",
