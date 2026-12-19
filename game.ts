@@ -1,4 +1,5 @@
 import { initial, village, villageReady } from "./village";
+import { streetLayer } from "./street";
 import Phaser from "phaser";
 import {
   c,
@@ -197,7 +198,7 @@ function menu() {
       (data.won
         ? "<br>Глава 2 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.2.0",
+      " · v0.2.1",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -747,6 +748,9 @@ class Academy extends Phaser.Scene {
     Promise.all([ready, villageReady]).then(menu);
   }
   update(_: number, ms: number) {
+    const outside = stage === -2 && data.village.room === 0;
+    const layer = streetLayer(outside);
+    use(outside ? layer : this.surface.getContext());
     if (stage === -2)
       return town.render(
         Math.min(ms / 1000, 0.05),

@@ -15,6 +15,7 @@ try {
         ? { width: 844, height: 390 }
         : { width: 1280, height: 720 },
       hasTouch: mobile,
+      deviceScaleFactor: mobile ? 2 : 1,
       isMobile: mobile,
     });
     const errors = [];
@@ -110,6 +111,16 @@ try {
     await choose("Показать карту");
     await choose("Моти");
     await waitTask("· Моти");
+    assert.ok(
+      await page.evaluate(() => {
+        const street = document.querySelector("main > canvas:last-of-type");
+        return (
+          !street.hidden &&
+          street.width === Math.round(innerWidth * devicePixelRatio) &&
+          street.height === Math.round(innerHeight * devicePixelRatio)
+        );
+      }),
+    );
     if (mobile) {
       const rect = await page.locator("main").boundingBox();
       await page.touchscreen.tap(

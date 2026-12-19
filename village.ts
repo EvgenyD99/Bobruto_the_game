@@ -1,3 +1,4 @@
+import { streetTexture } from "./street";
 import { c, hero, box, dot, label } from "./art";
 import { route, distance, walkable, type Point } from "./roads";
 const images = ["town", "home", "hall", "shop", "people"].map((name) => {
@@ -6,6 +7,7 @@ const images = ["town", "home", "hall", "shop", "people"].map((name) => {
   return image;
 });
 export const villageReady = Promise.all(images.map((i) => i.decode()));
+let street: HTMLCanvasElement | undefined;
 const names = ["Скрытая Плотина", "Дом Бобруто", "Резиденция", "Лапшичная"];
 const tasks = [
   "Найди Моти на площади",
@@ -560,7 +562,7 @@ export function village(
     time += dt;
     const blocked = !!screen.childElementCount;
     if (!blocked) move(dt, dx, dy);
-    const zoom = s.room ? 1 : 2.65;
+    const zoom = s.room ? 1 : 2;
     const left = s.room ? 0 : clamp(s.x * zoom - 640, 0, 1448 * zoom - 1280);
     const top = s.room ? 0 : clamp(s.y * zoom - 365, 0, 1086 * zoom - 720);
     const x = (p: Point) => p.x * zoom - left,
@@ -572,17 +574,8 @@ export function village(
     c.save();
     if (s.room) c.drawImage(images[s.room], 0, 0, 1280, 720);
     else {
-      c.drawImage(
-        images[0],
-        left / zoom,
-        top / zoom,
-        1280 / zoom,
-        720 / zoom,
-        0,
-        0,
-        1280,
-        720,
-      );
+      street ??= streetTexture(images[0]);
+      c.drawImage(street, left, top, 1280, 720, 0, 0, 1280, 720);
       for (let i = 0; i < 60; i++) {
         const a = x({ x: 754 + (i % 4) * 86 + ((i * 29) % 42), y: 0 }),
           b = y({ x: 0, y: 829 + ((time * 126 + i * 13) % 131) });
