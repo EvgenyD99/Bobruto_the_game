@@ -1,0 +1,15 @@
+{
+  "name": "bobruto",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit --target es2022 --moduleResolution bundler --module esnext --skipLibCheck game.ts && vite build --base=./",
+    "postbuild": "node postbuild.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

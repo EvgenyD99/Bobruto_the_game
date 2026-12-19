@@ -1,0 +1,649 @@
+import Phaser from "phaser";
+import { c, use, ground, hero, puppet, dot, box, label } from "./art";
+const screen = document.querySelector<HTMLElement>("#screen")!;
+const main = document.querySelector("main")!;
+const saveKey = "bobruto-v1";
+let data = {
+  level: 1,
+  str: 0,
+  mana: 0,
+  speed: 0,
+  hp: 0,
+  tail: false,
+  awake: false,
+  won: false,
+};
+try {
+  Object.assign(data, JSON.parse(localStorage.getItem(saveKey) || "{}"));
+} catch {}
+function save() {
+  try {
+    localStorage.setItem(saveKey, JSON.stringify(data));
+  } catch {
+    notice = "Сохранение недоступно";
+  }
+}
+type Point = { x: number; y: number };
+const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+function unit(x: number, y: number) {
+  let n = Math.hypot(x, y) || 1;
+  return { x: x / n, y: y / n };
+}
+function move(p: Point, v: Point, n: number) {
+  p.x = Phaser.Math.Clamp(p.x + v.x * n, 95, 1185);
+  p.y = Phaser.Math.Clamp(p.y + v.y * n, 230, 610);
+}
+const player = { x: 390, y: 400 };
+class Doll {
+  hp: number;
+  max: number;
+  wait = 1 + Math.random();
+  warn = 0;
+  hit = 0;
+  kind = 0;
+  target = { ...player };
+  constructor(
+    public x: number,
+    public y: number,
+    public type: string,
+    hp: number,
+  ) {
+    this.hp = this.max = hp;
+  }
+  get boss() {
+    return this.type === "boss";
+  }
+  get bow() {
+    return this.type === "bow";
+  }
+}
+type Shot = Point & { v: Point; enemy: boolean };
+let enemies: Doll[] = [],
+  shots: Shot[] = [],
+  keys = new Set<string>(),
+  stick = { x: 0, y: 0 },
+  joystick = -1;
+let pack = 0,
+  stage = -1,
+  hp = 100,
+  chakra = 50,
+  rage = 0,
+  power = 0,
+  inv = 0,
+  combo = 0,
+  walk = 0,
+  dir = 1,
+  elapsed = 0,
+  kills = 0,
+  notice = "",
+  timer = 0;
+let cooldown = [0, 0, 0, 0, 0],
+  dash = 0,
+  velocity = { x: 0, y: 0 },
+  spin = 0;
+const maxHP = () => 100 + data.hp * 25,
+  maxMP = () => 50 + data.mana * 25;
+let sound: AudioContext;
+function beep(f: number) {
+  if (!sound) return;
+  let o = sound.createOscillator(),
+    g = sound.createGain();
+  o.frequency.value = f;
+  o.frequency.exponentialRampToValueAtTime(f * 0.45, sound.currentTime + 0.12);
+  g.gain.value = 0.07;
+  g.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + 0.15);
+  o.connect(g).connect(sound.destination);
+  o.start();
+  o.stop(sound.currentTime + 0.16);
+}
+function clear() {
+  keys.clear();
+  joystick = -1;
+  stick = { x: 0, y: 0 };
+  pointers.clear();
+}
+function panel(
+  title: string,
+  body: string,
+  options: [string, () => void][],
+  intro = false,
+) {
+  clear();
+  let tag = intro ? "article" : "section";
+  screen.innerHTML =
+    "<" + tag + ">" + title + "<p>" + body + "</p></" + tag + ">";
+  for (let [name, fn] of options) {
+    let b = document.createElement("button");
+    b.textContent = name;
+    screen.firstChild!.appendChild(b);
+    b.onclick = () => {
+      sound ??= new AudioContext();
+      sound.resume();
+      screen.replaceChildren();
+      fn();
+    };
+  }
+}
+const rank = () => (data.won ? "Генин" : "Ученик") + "  •  Ур. " + data.level;
+function menu() {
+  stage = -1;
+  panel(
+    "<small>ДЕРЕВНЯ СКРЫТОЙ ПЛОТИНЫ</small><h1>БОБРУТО</h1><h2>ПУТЬ НИНДЗЯ</h2>",
+    rank() + "<br>Глава 1 · Выпускной экзамен",
+    [
+      ["Начать экзамен  ▶", () => start(0)],
+      ["?", help],
+    ],
+    true,
+  );
+}
+function help() {
+  panel(
+    "<h2>Как играть</h2>",
+    "WASD или джойстик слева — движение<br>ЛКМ / J — палка · ПКМ / K — сюрикен · Пробел — рывок<br>Q — хвостовой удар · R — пробуждение · Esc — пауза<br>Удерживай атаку. Герой целится в ближайшего врага.<br>Выходи из красных зон. Синие повязки у стрелков.<br>После поражения уровень и навыки остаются.",
+    [["Назад", menu]],
+  );
+}
+function pause() {
+  if (stage >= 0 && !screen.childElementCount)
+    panel(
+      "<h2>Перерыв на рамен</h2>",
+      "Уровень и умения сохранены. Выход завершит попытку.",
+      [
+        ["Продолжить", () => {}],
+        ["В меню", menu],
+      ],
+    );
+}
+const tasks = [
+  "Подойди и бей палкой · J",
+  "Разбей мишень сюрикенами · K",
+  "Уйди рывком от выстрела · Пробел",
+  "Волна 1 / 3  ·  Ближний бой",
+  "Волна 2 / 3  ·  Стрелки",
+  "Волна 3 / 3  ·  Смешанный бой",
+  "Ударь хвостом рядом с куклой · Q",
+  "Деревянный страж",
+];
+function start(n: number, round = 0) {
+  pack = round;
+  stage = n;
+  shots = [];
+  enemies = [];
+  timer = 0;
+  notice = "";
+  if (!n) {
+    hp = maxHP();
+    chakra = maxMP();
+    elapsed = kills = walk = rage = power = inv = dash = spin = combo = 0;
+    dir = 1;
+    cooldown.fill(0);
+  }
+  Object.assign(player, { x: 380, y: 400 });
+  if (n < 3)
+    enemies.push(
+      new Doll(
+        n === 0 ? 590 : 890,
+        400,
+        n === 2 ? "bow" : "dummy",
+        n === 0 ? 50 : 30,
+      ),
+    );
+  else if (n === 7) {
+    enemies.push(new Doll(900, 400, "boss", 1900));
+    hp = maxHP();
+    chakra = maxMP();
+    rage = 0;
+  } else {
+    if (n === 6) {
+      data.tail = true;
+      save();
+      chakra = maxMP();
+    }
+    const types = ["", "", "", "mmm", "bbb", "mmbbm", "ddd"][n];
+    Array.from(types).forEach((t, i) =>
+      enemies.push(
+        new Doll(
+          650 + (i % 2) * 320,
+          245 + (i * 340) / (types.length - 1),
+          t === "b" ? "bow" : t === "m" ? "melee" : "dummy",
+          n === 6 ? 40 : 155 + round * 25,
+        ),
+      ),
+    );
+  }
+}
+function next() {
+  beep(840);
+  if (stage >= 3 && stage <= 5 && pack < 3) {
+    hp = Math.min(maxHP(), hp + 30);
+    start(stage, pack + 1);
+    return;
+  }
+  if (stage === 7) {
+    data.won = true;
+    data.level = 6;
+    save();
+    panel(
+      "<h2>Экзамен сдан! Ты генин!</h2>",
+      "Повязка твоя. Грызть её запрещено.<br>Ур. 6 · " +
+        kills +
+        " кукол · " +
+        Math.floor(elapsed) +
+        " с",
+      [
+        ["В деревню", menu],
+        ["Ещё раз", () => start(0)],
+      ],
+    );
+    return;
+  }
+  if (stage >= 3 && data.level < stage - 1) {
+    const perks = [
+      ["str", "Сила +20%"],
+      ["mana", "Чакра +25"],
+      ["speed", "Скорость +15%"],
+      ["hp", "Здоровье +25"],
+    ] as const;
+    panel(
+      "<h2>Уровень " + (data.level + 1) + "</h2>",
+      "Выбери одно постоянное улучшение",
+      Phaser.Utils.Array.Shuffle([...perks])
+        .slice(0, 3)
+        .map(([k, name]) => [
+          name,
+          () => {
+            data[k]++;
+            data.level++;
+            hp = maxHP();
+            save();
+            start(stage + 1);
+          },
+        ]),
+    );
+  } else start(stage + 1);
+}
+const acts = ["KeyJ", "KeyK", "Space", "KeyQ", "KeyR"];
+const buttons = [
+  [1050, 621, 58],
+  [1176, 540, 49],
+  [906, 637, 46],
+  [1024, 487, 47],
+  [1172, 405, 47],
+];
+const pointers = new Map<number, string>();
+function pos(e: PointerEvent) {
+  let r = main.getBoundingClientRect();
+  return {
+    x: ((e.clientX - r.left) * 1280) / r.width,
+    y: ((e.clientY - r.top) * 720) / r.height,
+  };
+}
+function drag(e: PointerEvent) {
+  let p = pos(e);
+  if (e.pointerId === joystick) stick = unit(p.x - 146, p.y - 565);
+}
+main.oncontextmenu = (e) => e.preventDefault();
+main.onpointerdown = (e) => {
+  if (screen.childElementCount) return;
+  let p = pos(e);
+  if (p.y < 101 && p.x > 1160) return pause();
+  main.setPointerCapture(e.pointerId);
+  const idx = buttons.findIndex(([x, y, r]) => dist(p, { x, y }) < r + 9);
+  if (idx >= 0) pointers.set(e.pointerId, acts[idx]);
+  else if (p.x < 370 && p.y > 375 && e.pointerType !== "mouse") {
+    joystick = e.pointerId;
+    drag(e);
+  } else if (e.pointerType === "mouse")
+    pointers.set(e.pointerId, e.button === 2 ? "KeyK" : "KeyJ");
+};
+main.onpointermove = drag;
+main.onpointerup = main.onpointercancel = (e) => {
+  pointers.delete(e.pointerId);
+  if (e.pointerId === joystick) {
+    joystick = -1;
+    stick = { x: 0, y: 0 };
+  }
+};
+window.onkeydown = (e) => {
+  if (e.code === "Escape") pause();
+  else if (!screen.childElementCount) keys.add(e.code);
+};
+window.onkeyup = (e) => keys.delete(e.code);
+window.onblur = pause;
+const held = (s: string) =>
+  keys.has(s) || Array.from(pointers.values()).includes(s);
+function hurt(n: number) {
+  if (inv > 0) return;
+  hp -= n;
+  inv = 0.72;
+  rage = Math.min(100, rage + 15);
+  beep(102);
+  if (hp <= 0)
+    panel(
+      "<h2>Бобруто вырубился</h2>",
+      "Куклы требуют пересдачи. " +
+        rank() +
+        "<br>Побеждено кукол: " +
+        kills +
+        " · " +
+        Math.floor(elapsed) +
+        " с<br>Уровень и способности сохранены.",
+      [
+        ["Повторить", () => start(0)],
+        ["Меню", menu],
+      ],
+    );
+}
+function hit(d: Doll, n: number) {
+  d.hp -= n * (power > 0 ? 2 : 1);
+  d.hit = 0.11;
+  rage = Math.min(100, rage + 4);
+  beep(310);
+}
+function tick(dt: number) {
+  elapsed += dt;
+  inv -= dt;
+  power -= dt;
+  dash -= dt;
+  spin -= dt;
+  timer -= dt;
+  cooldown = cooldown.map((v) => v - dt);
+  chakra = Math.min(maxMP(), chakra + dt * 6);
+  let v = unit(
+    stick.x + Number(held("KeyD")) - Number(held("KeyA")),
+    stick.y + Number(held("KeyS")) - Number(held("KeyW")),
+  );
+  const target = enemies.reduce((a, b) =>
+    dist(player, a) < dist(player, b) ? a : b,
+  );
+  let aim = unit(target.x - player.x, target.y - player.y);
+  dir = aim.x < 0 ? -1 : 1;
+  if (held("Space") && cooldown[2] <= 0) {
+    velocity = v.x || v.y ? v : { x: -dir, y: 0 };
+    dash = 0.18;
+    inv = 0.36;
+    cooldown[2] = 1.25;
+    beep(550);
+    if (stage === 2 && shots.some((s) => dist(s, player) < 275)) {
+      next();
+      return;
+    }
+  }
+  if (v.x || v.y) walk += dt * 16;
+  move(
+    player,
+    dash > 0 ? velocity : v,
+    dt * (dash > 0 ? 900 : 230 * (1 + data.speed * 0.15)),
+  );
+  if (
+    held("KeyJ") &&
+    cooldown[0] <= 0 &&
+    stage !== 1 &&
+    stage !== 2 &&
+    stage !== 6
+  ) {
+    combo = cooldown[0] < -0.5 ? 1 : (combo % 3) + 1;
+    cooldown[0] = 0.36;
+    for (let d of enemies)
+      if (dist(d, player) < (d.boss ? 150 : 115))
+        hit(d, (combo === 3 ? 26 : 15) * (1 + data.str * 0.2));
+  }
+  if (held("KeyK") && cooldown[1] <= 0 && ![0, 2, 6].includes(stage)) {
+    cooldown[1] = 0.68;
+    shots.push({ ...player, v: aim, enemy: false });
+    beep(680);
+  }
+  if (
+    data.tail &&
+    held("KeyQ") &&
+    chakra >= 20 &&
+    cooldown[3] <= 0 &&
+    stage >= 3
+  ) {
+    chakra -= 20;
+    cooldown[3] = 1.6;
+    spin = 0.3;
+    for (let d of enemies)
+      if (dist(d, player) < 185) {
+        hit(d, 55);
+        if (!d.boss) move(d, unit(d.x - player.x, d.y - player.y), 90);
+      }
+  }
+  if (data.awake && stage === 7 && rage >= 100 && held("KeyR") && power <= 0) {
+    power = 9;
+    rage = 0;
+    beep(150);
+  }
+  for (let s of shots) {
+    let speed = s.enemy ? 255 : 690;
+    s.x += s.v.x * speed * dt;
+    s.y += s.v.y * speed * dt;
+    if (s.enemy && dist(s, player) < 30) {
+      if (stage !== 2) hurt(8);
+      s.x = -999;
+    }
+    if (!s.enemy)
+      for (let d of enemies)
+        if (dist(s, d) < (d.boss ? 57 : 37)) {
+          hit(d, 16);
+          s.x = -999;
+          break;
+        }
+  }
+  shots = shots.filter((s) => s.x > 0 && s.x < 1280 && s.y > 0 && s.y < 720);
+  if (hp <= 0) return;
+  enemies = enemies.filter((d) => {
+    if (d.hp <= 0) kills++;
+    return d.hp > 0;
+  });
+  if (!enemies.length) return next();
+  for (let d of enemies) {
+    d.hit -= dt;
+    if (d.type === "dummy") continue;
+    for (const other of enemies)
+      if (other !== d && dist(d, other) < 75)
+        move(d, unit(d.x - other.x, d.y - other.y), dt * 85);
+    let near = dist(player, d),
+      toward = unit(player.x - d.x, player.y - d.y),
+      fast = d.boss && d.hp <= d.max / 2;
+    if (fast && !data.awake) {
+      data.awake = true;
+      rage = 100;
+      timer = 5;
+      notice = "Один хвост! Нажми R или «Зверь»";
+      save();
+    }
+    if (d.warn > 0) {
+      d.warn -= dt;
+      if (d.warn <= 0) {
+        if (d.bow)
+          shots.push({
+            x: d.x,
+            y: d.y,
+            v: unit(d.target.x - d.x, d.target.y - d.y),
+            enemy: true,
+          });
+        else if (d.kind === 2) {
+          const n = Math.ceil(dist(d, d.target) / 15);
+          for (let i = 0; i < n; i++) {
+            move(d, unit(d.target.x - d.x, d.target.y - d.y), 15);
+            if (dist(player, d) < 64) hurt(16);
+          }
+        } else if (d.kind === 3) {
+          for (let i = 0; i < 16; i++)
+            shots.push({
+              x: d.x,
+              y: d.y,
+              v: {
+                x: Math.cos((i * Math.PI) / 8),
+                y: Math.sin((i * Math.PI) / 8),
+              },
+              enemy: true,
+            });
+        } else if (dist(player, d.kind === 1 ? d : d.target) < radius(d))
+          hurt(d.boss ? 18 : 10);
+        d.wait = d.bow ? 1.8 : fast ? 0.55 : 1.1;
+        if (hp <= 0) return;
+      }
+    } else {
+      d.wait -= dt;
+      if (!d.bow && near > 85) move(d, toward, dt * (fast ? 170 : 105));
+      if (d.wait <= 0 && (d.bow || near < 115 || d.boss)) {
+        d.kind = d.boss ? (d.kind + 1) % 4 : 0;
+        d.target = { ...player };
+        d.warn = fast ? 0.55 : 0.85;
+      }
+    }
+  }
+}
+function radius(d: Doll) {
+  return d.boss ? [105, 190, 64, 180][d.kind] : 75;
+}
+function draw() {
+  c.drawImage(ground, 0, 0);
+  if (stage < 0) {
+    hero(
+      917,
+      627,
+      5.3,
+      Math.sin(performance.now() / 400) * 0.2,
+      0,
+      data.won,
+      false,
+    );
+    return;
+  }
+  for (let d of enemies)
+    if (d.warn > 0) {
+      if (d.bow || d.kind === 2) {
+        c.strokeStyle = "#e9232888";
+        c.lineWidth = d.bow ? 10 : 110;
+        c.beginPath();
+        c.moveTo(d.x, d.y);
+        c.lineTo(d.target.x, d.target.y);
+        c.stroke();
+      } else {
+        let p = d.kind === 0 ? d.target : d;
+        dot(p.x, p.y, radius(d), radius(d), "#f11b304a");
+        c.strokeStyle = "#dc2222";
+        c.lineWidth = 4;
+        c.stroke();
+      }
+    }
+  for (let d of enemies) {
+    puppet(d.x, d.y, d.boss, d.bow, d.hit > 0);
+    let y = d.y - (d.boss ? 175 : 102);
+    if (!d.boss) {
+      box(d.x - 36, y, 72, 9, "#301d29");
+      box(d.x - 35, y + 1, (70 * d.hp) / d.max, 7, "#fa4534");
+    } else {
+      box(450, 92, 520, 18, "#381e28");
+      box(452, 94, (516 * d.hp) / d.max, 14, "#e73323");
+    }
+  }
+  let { x, y } = player;
+  if (spin > 0) dot(x, y, 185, 185, "#00ddd999");
+  if (dash > 0) dot(x, y, 72, 25, "#58eeff99");
+  c.globalAlpha = inv > 0 ? 0.6 : 1;
+  hero(
+    x,
+    y,
+    dir,
+    Math.sin(walk),
+    Math.max(0, cooldown[0] * 3),
+    data.won,
+    power > 0,
+  );
+  c.globalAlpha = 1;
+  for (let s of shots) {
+    dot(s.x, s.y - 25, 12, 12, s.enemy ? "#ff3e13" : "#12435b", 2);
+    label("✦", s.x, s.y - 25, 23);
+  }
+  box(17, 14, 340, 104, "#122738ed", 18);
+  label(rank(), 179, 34, 21);
+  [hp / maxHP(), chakra / maxMP(), rage / 100].forEach((value, i) => {
+    box(38, 51 + i * 21, 298, 15, "#413449");
+    box(
+      38,
+      51 + i * 21,
+      298 * Math.max(value, 0),
+      15,
+      ["#f54e39", "#41dcff", "#ffac2d"][i],
+    );
+  });
+  box(381, 17, 720, 63, "#122738ed", 20);
+  let task = tasks[stage];
+  if (stage >= 3 && stage <= 5) task += "   •   " + (pack + 1) + "/4";
+  if (navigator.maxTouchPoints)
+    task = [
+      "Подойди к кукле и удерживай «Удар»",
+      "Удерживай ✦ для броска сюрикена",
+      "Жми «Рывок», когда снаряд близко",
+      task,
+      task,
+      task,
+      "У куклы нажми «Хвост»",
+      task,
+    ][stage];
+  label(timer > 0 ? notice : task, 741, 49, 28);
+  dot(1215, 53, 37, 37, "#142d40");
+  box(1203, 39, 8, 28, "white");
+  box(1219, 39, 8, 28, "white");
+  dot(146, 565, 99, 99, "#13273877", 3);
+  dot(146 + stick.x * 57, 565 + stick.y * 57, 42, 42, "#ffefe3ad");
+  buttons.forEach(([bx, by, r], i) => {
+    if ((i === 3 && !data.tail) || (i === 4 && (!data.awake || stage !== 7)))
+      return;
+    const disabled =
+      cooldown[i] > 0 || (i === 3 && chakra < 20) || (i === 4 && rage < 100);
+    dot(
+      bx,
+      by,
+      r,
+      r,
+      disabled
+        ? "#28354199"
+        : ["#b64619", "#16495b", "#16495b", "#047d81", "#c42a20"][i],
+      4,
+    );
+    dot(bx, by, r - 5, r - 5, "transparent");
+    c.strokeStyle = "#ffe2a6";
+    c.lineWidth = 2;
+    c.stroke();
+    label(
+      cooldown[i] > 0.4
+        ? cooldown[i].toFixed(1)
+        : ["Удар", "✦", "Рывок", "Хвост", "Зверь"][i],
+      bx,
+      by,
+      i === 1 ? 46 : 22,
+    );
+  });
+}
+class Academy extends Phaser.Scene {
+  surface!: Phaser.Textures.CanvasTexture;
+  create() {
+    this.surface = this.textures.createCanvas("world", 1280, 720)!;
+    use(this.surface.getContext());
+    this.add.image(640, 360, "world");
+    menu();
+  }
+  update(_: number, ms: number) {
+    if (stage >= 0 && !screen.childElementCount)
+      tick(Math.min(ms / 1000, 0.05));
+    draw();
+  }
+}
+new Phaser.Game({
+  type: Phaser.CANVAS,
+  width: 1280,
+  height: 720,
+  parent: main,
+  scene: Academy,
+  banner: false,
+  input: { mouse: false, touch: false, keyboard: false },
+  audio: { noAudio: true },
+});
+if ("serviceWorker" in navigator && location.port !== "5173")
+  navigator.serviceWorker.register("./sw.js");

@@ -1,0 +1,20 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+const files = [
+  "index.html",
+  "face.svg",
+  "192.png",
+  "512.png",
+  "app.webmanifest",
+  "sw.js",
+];
+const hash = createHash("sha256");
+for (const file of files) hash.update(readFileSync("dist/" + file));
+const path = "dist/sw.js";
+writeFileSync(
+  path,
+  readFileSync(path, "utf8").replace(
+    "bobruto-0.1.0",
+    "bobruto-" + hash.digest("hex").slice(0, 16),
+  ),
+);

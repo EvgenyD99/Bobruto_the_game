@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="icon" href="./192.png" />
+    <link rel="apple-touch-icon" href="./192.png" />
+    <title>Бобруто — Путь ниндзя</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        touch-action: none;
+        user-select: none;
+      }
+      body {
+        margin: 0;
+        background: #112433;
+        color: ivory;
+        font: bold 2.8cqh Arial;
+        overflow: hidden;
+      }
+      main {
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        width: min(100vw, 177.7778dvh);
+        height: min(100dvh, 56.25vw);
+        container-type: size;
+      }
+      canvas,
+      #screen {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #screen {
+        z-index: 2;
+        display: grid;
+        place-items: center;
+        background: #14203988;
+        text-align: center;
+      }
+      #screen:empty {
+        display: none;
+      }
+      section {
+        background: #152a38f5;
+        border: 0.6cqh solid #ffdc92;
+        padding: 4cqh;
+        border-radius: 4cqh;
+        max-width: 90%;
+        box-shadow: 0 1cqh #101a28;
+      }
+      h1,
+      h2,
+      p {
+        margin: 1cqh 0 3cqh;
+      }
+      h1 {
+        font: italic 1000 13cqh Arial;
+        letter-spacing: -0.7cqh;
+        color: #ffbe47;
+        -webkit-text-stroke: 0.35cqh #3d2031;
+        text-shadow:
+          0 0.7cqh #ac4126,
+          0 1.4cqh #291e2a;
+      }
+      h2 {
+        font-size: 5cqh;
+      }
+      small {
+        color: #ffdc92;
+        letter-spacing: 0.4cqh;
+      }
+      p {
+        line-height: 1.55;
+      }
+      button {
+        color: #301e25;
+        background: linear-gradient(#ffdc6b, #ff982d);
+        border: 0.5cqh solid #40242a;
+        box-shadow: 0 0.7cqh #8d3926;
+        padding: 2cqh 4cqh;
+        border-radius: 2cqh;
+        font: bold 3.5cqh Arial;
+        cursor: pointer;
+        margin: 1cqh;
+      }
+      button:active {
+        transform: translateY(0.6cqh);
+      }
+      button:hover {
+        filter: brightness(1.13);
+      }
+      #screen:has(article) {
+        background: linear-gradient(
+          90deg,
+          #112532ec 0%,
+          #112532c9 37%,
+          transparent 73%
+        );
+        justify-items: start;
+      }
+      article {
+        width: 53%;
+        transform: rotate(-3deg);
+      }
+      article h2 {
+        letter-spacing: 1cqh;
+        font-size: 4cqh;
+      }
+      aside {
+        display: none;
+      }
+      @media (orientation: portrait) {
+        aside {
+          display: grid;
+          position: fixed;
+          inset: 0;
+          place-items: center;
+          background: #142a39;
+          z-index: 4;
+          font: bold 5vw Arial;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main><div id="screen"></div></main>
+    <aside>↻ Поверни экран горизонтально</aside>
+    <script type="module" src="./game.ts"></script>
+  </body>
+</html>

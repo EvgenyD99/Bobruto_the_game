@@ -1,0 +1,42 @@
+const cacheName = "bobruto-0.1.0";
+self.oninstall = (e) =>
+  e.waitUntil(
+    (async () => {
+      const cache = await caches.open(cacheName);
+      const html = await fetch("./", { cache: "reload" });
+      const js = (await html.clone().text()).match(
+        /src="(\.\/assets\/[^"]+\.js)"/,
+      )[1];
+      await cache.addAll([
+        js,
+        "./face.svg",
+        "./192.png",
+        "./512.png",
+        "./app.webmanifest",
+      ]);
+      await cache.put("./", html);
+      await self.skipWaiting();
+    })(),
+  );
+self.onactivate = (e) =>
+  e.waitUntil(
+    (async () => {
+      for (const key of await caches.keys())
+        if (key.startsWith("bobruto-") && key !== cacheName)
+          await caches.delete(key);
+      await self.clients.claim();
+    })(),
+  );
+self.onfetch = (e) => {
+  if (e.request.url.startsWith(self.registration.scope))
+    e.respondWith(
+      (async () => {
+        const cache = await caches.open(cacheName);
+        return (
+          (await cache.match(
+            e.request.mode === "navigate" ? "./" : e.request,
+          )) || fetch(e.request)
+        );
+      })(),
+    );
+};
