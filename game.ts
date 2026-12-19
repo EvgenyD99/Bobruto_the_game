@@ -1,3 +1,4 @@
+import { initial, village, villageReady } from "./village";
 import Phaser from "phaser";
 import {
   c,
@@ -24,6 +25,7 @@ let data = {
   tail: false,
   awake: false,
   won: false,
+  village: { ...initial },
   bossRetry: null as { kills: number; elapsed: number } | null,
 };
 try {
@@ -177,12 +179,27 @@ function retryBoss() {
   start(bossStage);
 }
 
+const town = village(data.village, save, panel, menu, () => start(0));
+function visit() {
+  stage = -2;
+  if (navigator.maxTouchPoints && document.fullscreenEnabled)
+    void fullscreen(false);
+  town.enter();
+}
+window.addEventListener("pagehide", () => {
+  if (stage === -2) town.checkpoint();
+});
 function menu() {
   stage = -1;
   panel(
     "<small>ДЕРЕВНЯ СКРЫТОЙ ПЛОТИНЫ</small><h1>БОБРУТО</h1><h2>ПУТЬ НИНДЗЯ</h2>",
-    rank() + "<br>Глава 1 · Выпускной экзамен",
+    rank() +
+      (data.won
+        ? "<br>Глава 2 · Путь генина"
+        : "<br>Глава 1 · Выпускной экзамен") +
+      " · v0.2.0",
     [
+      ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
         data.bossRetry ? "Реванш со Стражем" : "Начать экзамен  ▶",
         () => {
@@ -208,6 +225,7 @@ function help() {
   );
 }
 function pause() {
+  if (stage === -2 && !screen.childElementCount) return town.pause();
   if (stage >= 0 && !screen.childElementCount)
     panel(
       "<h2>Перерыв на рамен</h2>",
@@ -305,7 +323,7 @@ function next() {
         Math.floor(elapsed) +
         " с",
       [
-        ["В деревню", menu],
+        ["В деревню", visit],
         ["Ещё раз", () => start(0)],
       ],
     );
@@ -360,10 +378,11 @@ main.oncontextmenu = (e) => e.preventDefault();
 main.onpointerdown = (e) => {
   if (screen.childElementCount) return;
   let p = pos(e);
+  if (stage === -2 && town.pointer(p.x, p.y)) return;
   if (p.y < 101 && p.x > 1160) return pause();
   main.setPointerCapture(e.pointerId);
   const idx = buttons.findIndex(([x, y, r]) => dist(p, { x, y }) < r + 9);
-  if (idx >= 0) pointers.set(e.pointerId, acts[idx]);
+  if (stage !== -2 && idx >= 0) pointers.set(e.pointerId, acts[idx]);
   else if (p.x < 370 && p.y > 375 && e.pointerType !== "mouse") {
     joystick = e.pointerId;
     drag(e);
@@ -379,6 +398,12 @@ main.onpointerup = main.onpointercancel = (e) => {
   }
 };
 window.onkeydown = (e) => {
+  if (stage === -2 && !screen.childElementCount) {
+    keys.add(e.code);
+    if (!e.repeat) town.key(e.code);
+    if (["Space", "Enter"].includes(e.code)) e.preventDefault();
+    return;
+  }
   if (e.code === "Escape") pause();
   else if (!screen.childElementCount) keys.add(e.code);
 };
@@ -719,9 +744,16 @@ class Academy extends Phaser.Scene {
     this.surface = this.textures.createCanvas("world", 1280, 720)!;
     use(this.surface.getContext());
     this.add.image(640, 360, "world");
-    ready.then(menu);
+    Promise.all([ready, villageReady]).then(menu);
   }
   update(_: number, ms: number) {
+    if (stage === -2)
+      return town.render(
+        Math.min(ms / 1000, 0.05),
+        stick.x + Number(held("KeyD")) - Number(held("KeyA")),
+        stick.y + Number(held("KeyS")) - Number(held("KeyW")),
+        stick,
+      );
     if (stage >= 0 && !screen.childElementCount)
       tick(Math.min(ms / 1000, 0.05));
     if (stage >= 0 || screen.childElementCount) draw();

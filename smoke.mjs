@@ -38,8 +38,12 @@ try {
     }
     await page.waitForFunction(() => {
       const rect = document.querySelector("canvas").getBoundingClientRect();
-      return rect.left === 0 && rect.top === 0 &&
-        rect.width === innerWidth && rect.height === innerHeight;
+      return (
+        rect.left === 0 &&
+        rect.top === 0 &&
+        rect.width === innerWidth &&
+        rect.height === innerHeight
+      );
     });
     if (mobile) {
       const session = await page.context().newCDPSession(page);
@@ -74,14 +78,50 @@ try {
     await page.context().setOffline(true);
     await page.goto(url);
     await page.getByText("Начать экзамен", { exact: false }).waitFor();
-    await page.evaluate(() => localStorage.setItem("bobruto-v1", JSON.stringify({
-      level: 5, tail: true, bossRetry: {kills: 49, elapsed: 150}
-    })));
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "bobruto-v1",
+        JSON.stringify({
+          level: 5,
+          tail: true,
+          bossRetry: { kills: 49, elapsed: 150 },
+        }),
+      ),
+    );
     await page.reload();
-    const retry = page.getByRole("button", {name: "Реванш со Стражем"});
+    const retry = page.getByRole("button", { name: "Реванш со Стражем" });
     if (mobile) await retry.tap();
     else await retry.click();
     await waitTask("Деревянный страж");
+    // An existing graduate must be able to enter the village offline.
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "bobruto-v1",
+        JSON.stringify({ level: 6, won: true, tail: true }),
+      ),
+    );
+    await page.reload();
+    const choose = async (name) => {
+      const button = page.getByRole("button", { name });
+      if (mobile) await button.tap();
+      else await button.click();
+    };
+    await choose("В деревню");
+    await choose("Показать карту");
+    await choose("Моти");
+    await waitTask("· Моти");
+    if (mobile) {
+      const rect = await page.locator("main").boundingBox();
+      await page.touchscreen.tap(
+        rect.x + rect.width * 0.9,
+        rect.y + rect.height * 0.84,
+      );
+    } else await page.keyboard.press("e");
+    await choose("Я найду его!");
+    await choose("Дальше");
+    await page.reload();
+    await choose("В деревню");
+    await waitTask("Загляни в лапшичную");
     assert.deepEqual(errors, []);
     console.log(
       mobile ? "Touch" : "Keyboard",

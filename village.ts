@@ -1,0 +1,735 @@
+import { c, hero, box, dot, label } from "./art";
+import { route, distance, walkable, type Point } from "./roads";
+const images = ["town", "home", "hall", "shop", "people"].map((name) => {
+  const image = new Image();
+  image.src = "./" + name + ".webp";
+  return image;
+});
+export const villageReady = Promise.all(images.map((i) => i.decode()));
+const names = ["Скрытая Плотина", "Дом Бобруто", "Резиденция", "Лапшичная"];
+const tasks = [
+  "Найди Моти на площади",
+  "Загляни в лапшичную",
+  "Ищи кота у мельницы",
+  "Догони кота у плотины",
+  "Вернись к Моти",
+  "Свободная прогулка",
+];
+export const initial = {
+  x: 888,
+  y: 312,
+  room: 0,
+  quest: 0,
+  intro: false,
+  broken: false,
+  xp: 0,
+  ramen: 0,
+};
+type Option = [string, () => void];
+type Spot = Point & { name: string; act: () => void; portrait: number };
+const navy = "#102442ee",
+  gold = "#ffda80";
+const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
+const close = () => {};
+export function village(
+  s: typeof initial,
+  save: () => void,
+  panel: (title: string, body: string, options: Option[]) => void,
+  menu: () => void,
+  exam: () => void,
+) {
+  const screen = document.querySelector<HTMLElement>("#screen")!;
+  let time = 0,
+    fade = 0,
+    face = 1,
+    dash = 0,
+    step = 0,
+    lastSave = 0,
+    dirty = false;
+  let path: Point[] = [],
+    escapePath: Point[] = [];
+  let escapeAt = -10;
+  function checkpoint() {
+    save();
+    dirty = false;
+    lastSave = time;
+  }
+  function say(
+    name: string,
+    text: string,
+    portrait = -1,
+    options: Option[] = [["Дальше", close]],
+  ) {
+    path = [];
+    panel("<h2>" + name + "</h2>", text, options);
+    const el = screen.querySelector("section")!;
+    el.className = "talk";
+    if (portrait >= 0) {
+      const pic = document.createElement("canvas");
+      pic.width = pic.height = 220;
+      const p = pic.getContext("2d")!;
+      if (portrait < 5)
+        p.drawImage(
+          images[4],
+          (portrait % 3) * 512 + 48,
+          Math.floor(portrait / 3) * 512,
+          400,
+          400,
+          0,
+          0,
+          220,
+          220,
+        );
+      else if (portrait === 5)
+        p.drawImage(images[2], 635, 138, 400, 400, 0, 0, 220, 220);
+      else p.drawImage(images[3], 705, 55, 350, 350, 0, 0, 220, 220);
+      el.prepend(pic);
+    }
+  }
+  function enter() {
+    if (!s.room && !walkable(s)) {
+      s.x = 888;
+      s.y = 312;
+    }
+    fade = 0.32;
+    if (!s.intro) {
+      s.intro = true;
+      checkpoint();
+      say(
+        "Ивао",
+        "Поздравляю, генин! Бабушка Моти ждёт тебя под большим клёном. И помни, голова нужна не только для тарана.",
+        0,
+        [
+          ["Показать карту", map],
+          ["Сам найду!", close],
+        ],
+      );
+    }
+  }
+  function change(room: number, side = false) {
+    const door = doors[s.room - 1];
+    Object.assign(
+      s,
+      room
+        ? { x: 640, y: 568 }
+        : side
+          ? { x: 1072, y: 592 }
+          : { x: door.x, y: door.y + 22 },
+    );
+    s.room = room;
+    fade = 0.38;
+    path = [];
+    checkpoint();
+  }
+  function advance(q: number) {
+    s.quest = q;
+    checkpoint();
+  }
+  function moti() {
+    if (!s.quest)
+      return say(
+        "Бабушка Моти",
+        "Беленький, в красном шарфе. Уже целый час не ел! Найди моего котика, пока он не съел всю деревню.",
+        1,
+        [
+          [
+            "Я найду его!",
+            () => {
+              advance(1);
+              say(
+                "Бабушка Моти",
+                "Начни с лапшичной. Я слышала оттуда крик «Кто съел мой обед?!»",
+                1,
+              );
+            },
+          ],
+          ["Чуть позже", close],
+        ],
+      );
+    if (s.quest === 4)
+      return say(
+        "Бабушка Моти",
+        "Какой же ты худенький! Подожди, я принесу тебе кастрюльку.",
+        1,
+        [
+          [
+            "А кот?",
+            () => {
+              s.xp += 50;
+              s.ramen++;
+              advance(5);
+              say(
+                "Бабушка Моти",
+                "Ой, это соседский! Мой всё это время спал на крыше. А рамен всё равно твой!<br>Котастрофа завершена · +50 опыта · +1 рамен",
+                1,
+              );
+            },
+          ],
+        ],
+      );
+    say(
+      "Бабушка Моти",
+      s.quest === 5
+        ? "Сосед спрашивал, где его рыба. Я сказала, что ты уже расследуешь."
+        : tasks[s.quest] + ". И не забудь поесть!",
+      1,
+    );
+  }
+  function chef() {
+    if (s.quest !== 1)
+      return say(
+        "Рамэндзо",
+        s.quest === 2
+          ? "Следы ведут к мельнице. Скажи коту, что чаевые рыбой не принимаю!"
+          : "Рамен дня — с двойной лапшой. Диетический. Две порции вместо трёх!",
+        6,
+      );
+    const clue = () => {
+      advance(2);
+      escapeAt = time;
+      say(
+        "Рамэндзо",
+        "Вон он! Через боковую дверь, к мельнице! Беги по следам лап.",
+        6,
+      );
+    };
+    say("Рамэндзо", "Кот? Он уже пообедал. За твой счёт!", 6, [
+      ["Куда он убежал?", clue],
+      [
+        "А что он заказал?",
+        () =>
+          say(
+            "Рамэндзо",
+            "Две порции рамена, три рыбины и чай. Сказал, что следит за фигурой.",
+            6,
+            [["Куда он убежал?", clue]],
+          ),
+      ],
+    ]);
+  }
+  function cat() {
+    if (s.quest === 2) {
+      advance(3);
+      escapePath = route(mill, seal);
+      escapeAt = time;
+      return say(
+        "Белый кот",
+        "Мр-р-яу!<br>Кот ускользнул на плотину. На досках остались мокрые следы.",
+        4,
+      );
+    }
+    say(
+      "Древняя печать",
+      "Под лапой кота вспыхнул синий знак. Изнутри раздался низкий голос…",
+      -1,
+      [
+        [
+          "Прислушаться",
+          () =>
+            say("???", "Не трогай это.", -1, [
+              [
+                "Отступить",
+                () => {
+                  advance(4);
+                  say(
+                    "Бобруто",
+                    "Кажется, я съел слишком много рамена… Пойдём, усатый. Моти заждалась!",
+                    4,
+                  );
+                },
+              ],
+            ]),
+        ],
+      ],
+    );
+  }
+  function spot(
+    x: number,
+    y: number,
+    name: string,
+    act: () => void,
+    portrait = -1,
+  ): Spot {
+    return { x, y, name, act, portrait };
+  }
+  const doors = [
+    spot(1292, 556, names[1], () => change(1)),
+    spot(516, 260, names[2], () => change(2)),
+    spot(1016, 564, names[3], () => change(3)),
+  ];
+  const grandma = spot(560, 600, "Моти", moti, 1);
+  const mill = spot(668, 816, "Кот", cat, 4),
+    seal = spot(924, 748, "Кот", cat, 4);
+  const academy = spot(
+    936,
+    304,
+    "Ивао",
+    () =>
+      say(
+        "Ивао",
+        "Хочешь повторить экзамен? Новая попытка заменит сохранённый реванш. Твоё звание и дела в деревне сохранятся.",
+        0,
+        [
+          ["Сдать заново", exam],
+          ["Остаться", close],
+        ],
+      ),
+    0,
+  );
+  const friend = spot(
+    604,
+    748,
+    "Кедрик",
+    () =>
+      say(
+        "Кедрик",
+        "Я почти догнал его! Но тут на меня напал орех. Пришлось обезвредить.",
+        2,
+      ),
+    2,
+  );
+  const rival = spot(
+    1272,
+    308,
+    "Сэйро",
+    () =>
+      say(
+        "Сэйро",
+        "Мой рекорд — сто попаданий подряд. А ты пока попробуй попасть домой.",
+        3,
+      ),
+    3,
+  );
+  const crate = spot(
+    460,
+    612,
+    "Ящик",
+    () => {
+      s.broken = !s.broken;
+      checkpoint();
+      say(
+        "Бобруто",
+        s.broken
+          ? "Один удар — и в щепки! Надеюсь, это был учебный ящик…"
+          : "Как новый! Лишних досок всего три.",
+      );
+    },
+    5,
+  );
+  const exit = spot(640, 663, "Выйти", () => change(0));
+  const rooms = [
+    [
+      exit,
+      spot(315, 495, "Футон", () => {
+        dash = 0;
+        say("Бобруто", "Пять минут отдыха… Я же не проспал следующий экзамен?");
+      }),
+      spot(632, 414, "Карта", map),
+      spot(974, 420, "Манекен", () =>
+        say(
+          "Бобруто",
+          "Дома не тренируюсь. Один раз уже пришлось объяснять дырку в крыше.",
+        ),
+      ),
+      spot(1130, 460, "Сундук", () =>
+        say(
+          "Сундук",
+          "Учебная палка, запасная футболка и один совершенно секретный носок.",
+        ),
+      ),
+    ],
+    [
+      exit,
+      spot(640, 411, "Дед Пень", () =>
+        say("Дед Пень", "Истинная сила ниндзя заключается в… хр-р-р…", 5, [
+          ["Моё поручение", journal],
+          ["Пусть спит", close],
+        ]),
+      ),
+      spot(173, 437, "Карта", map),
+      spot(1132, 439, "Печать", () =>
+        say(
+          "Древняя печать",
+          s.quest >= 4
+            ? "Та же спираль, что и на плотине. Почему я слышу воду?"
+            : "Камень холодный. В глубине мерцает синий знак.",
+        ),
+      ),
+      spot(934, 420, "Свитки", () =>
+        say(
+          "Архив",
+          "Правила тишины в резиденции. Том 12. Не будить старейшину при чтении.",
+        ),
+      ),
+    ],
+    [
+      exit,
+      spot(659, 379, "Рамэндзо", chef),
+      spot(1094, 344, "Во двор", () => change(0, true)),
+      spot(368, 425, "Гости", () =>
+        say("Посетитель", "Моя рыба только что ушла на четырёх лапах."),
+      ),
+    ],
+  ];
+  function spots() {
+    if (s.room) return rooms[s.room - 1];
+    return [
+      ...doors,
+      grandma,
+      academy,
+      friend,
+      rival,
+      crate,
+      ...(s.quest === 2 ? [mill] : s.quest === 3 ? [seal] : []),
+    ];
+  }
+  const toMill = route(doors[2], mill),
+    toSeal = route(mill, seal);
+  function target() {
+    return [grandma, doors[2], mill, seal, grandma][s.quest];
+  }
+  function nearest() {
+    return spots()
+      .sort((a, b) => distance(s, a) - distance(s, b))
+      .find((p) => distance(s, p) < (s.room ? 146 : 58));
+  }
+  function journal() {
+    panel(
+      "<h2>Котастрофа</h2>",
+      (s.quest === 5 ? "Завершено · Кот вернулся домой" : tasks[s.quest]) +
+        "<br>Опыт · " +
+        s.xp +
+        "　 Рамен · " +
+        s.ramen +
+        "<br>WASD · E действие · Пробел рывок · M карта · J журнал",
+      [
+        ["Карта", map],
+        ["Закрыть", close],
+      ],
+    );
+  }
+  function map() {
+    const goal = target();
+    panel("<h2>Скрытая Плотина</h2>", "", [["Закрыть", close]]);
+    const el = screen.querySelector("section")!;
+    el.className = "map";
+    const p = el.querySelector("p")!;
+    p.style.backgroundImage = "url(./town.webp)";
+    const here = s.room ? doors[s.room - 1] : s;
+    for (const a of [
+      ...doors,
+      grandma,
+      academy,
+      rival,
+      friend,
+      ...(goal === mill || goal === seal ? [goal] : []),
+    ]) {
+      const b = document.createElement("button");
+      b.textContent = (a === goal ? "★ " : "") + a.name;
+      b.style.left = a.x / 14.48 + "%";
+      b.style.top =
+        (a.y + (a === doors[0] ? -95 : a === mill ? 68 : 0)) / 10.86 + "%";
+      if (a === goal) b.className = "goal";
+      b.onclick = () => {
+        screen.replaceChildren();
+        if (s.room) change(0);
+        path = route(s, a);
+        if (a.portrait >= 0)
+          while (path.length && distance(path.at(-1)!, a) < 39) path.pop();
+      };
+      p.append(b);
+    }
+    const pin = document.createElement("i");
+    pin.style.left = here.x / 14.48 + "%";
+    pin.style.top = (here.y + 77) / 10.86 + "%";
+    p.append(pin);
+    el.querySelector("h2")!.textContent = "Куда пойти? Нажми на название";
+  }
+  function pause() {
+    checkpoint();
+    path = [];
+    panel(
+      "<h2>" + names[s.room] + "</h2>",
+      "Генин · Ур. 6<br>" + tasks[s.quest],
+      [
+        ["Продолжить", close],
+        ["Журнал", journal],
+        ["В меню", menu],
+      ],
+    );
+  }
+  function key(code: string) {
+    if (code === "KeyE" || code === "Enter") nearest()?.act();
+    if (code === "KeyM") map();
+    if (code === "KeyJ") journal();
+    if (code === "Escape") pause();
+    if (code === "Space" && dash <= 0) dash = 0.85;
+  }
+  function pointer(x: number, y: number) {
+    if (y < 100) {
+      if (x > 1160) pause();
+      else if (x > 1000) map();
+      else journal();
+      return true;
+    }
+    if (y > 525 && x > 880) {
+      key(x > 1065 ? "KeyE" : "Space");
+      return true;
+    }
+    return false;
+  }
+  function inside(x: number, y: number) {
+    if (y > 656 || x < 160 || x > 1140) return false;
+    if (s.room === 1)
+      return y > 407 && !(x < 388 && y < 537) && !(x > 1030 && y < 465);
+    if (s.room === 2) return y > 407;
+    return x >= 348 && y > (x > 957 ? 333 : 374);
+  }
+  function move(dt: number, dx: number, dy: number) {
+    const length = Math.hypot(dx, dy);
+    if (length) path = [];
+    let speed = (s.room ? 345 : 146) * dt * (dash > 0.63 ? 2.15 : 1);
+    dash -= dt;
+    const moving = length || path.length;
+    if (!moving) {
+      step = 0;
+      if (dirty) checkpoint();
+      return;
+    }
+    dirty = true;
+    step = Math.sin(time * 16);
+    if (path.length) {
+      while (path.length && speed > 0) {
+        const next = path[0],
+          d = distance(s, next);
+        if (next.x !== s.x) face = Math.sign(next.x - s.x);
+        if (d <= speed) {
+          Object.assign(s, path.shift());
+          speed -= d;
+        } else {
+          s.x += ((next.x - s.x) * speed) / d;
+          s.y += ((next.y - s.y) * speed) / d;
+          break;
+        }
+      }
+    } else {
+      if (dx) face = Math.sign(dx);
+      while (speed > 0) {
+        const part = Math.min(speed, 2) / length;
+        const x = s.x + part * dx,
+          y = s.y + part * dy;
+        const valid = (x: number, y: number) =>
+          s.room ? inside(x, y) : walkable({ x, y });
+        if (valid(x, y)) {
+          s.x = x;
+          s.y = y;
+        } else if (dx && valid(x, s.y)) s.x = x;
+        else if (dy && valid(s.x, y)) s.y = y;
+        speed -= 2;
+      }
+    }
+    if (time - lastSave > 0.6) checkpoint();
+  }
+  function badge(
+    text: string,
+    x: number,
+    y: number,
+    selected = false,
+    size = 21,
+  ) {
+    const w = text.length * size * 0.61 + 30;
+    box(x - w / 2 - 2, y - size * 0.85 - 2, w + 4, size * 1.7 + 4, gold, 15);
+    box(x - w / 2, y - size * 0.85, w, size * 1.7, selected ? gold : navy, 14);
+    label(text, x, y + 1, size, selected ? navy : "#fff6da");
+  }
+  function sprite(i: number, x: number, y: number, h: number) {
+    dot(x, y, h * 0.36, h * 0.075, "#321b2877");
+    c.drawImage(
+      images[4],
+      (i % 3) * 512,
+      Math.floor(i / 3) * 512,
+      512,
+      512,
+      x - h / 2,
+      y - h + 3,
+      h,
+      h,
+    );
+  }
+  function render(dt: number, dx: number, dy: number, stick: Point) {
+    time += dt;
+    const blocked = !!screen.childElementCount;
+    if (!blocked) move(dt, dx, dy);
+    const zoom = s.room ? 1 : 2.65;
+    const left = s.room ? 0 : clamp(s.x * zoom - 640, 0, 1448 * zoom - 1280);
+    const top = s.room ? 0 : clamp(s.y * zoom - 365, 0, 1086 * zoom - 720);
+    const x = (p: Point) => p.x * zoom - left,
+      y = (p: Point) => p.y * zoom - top;
+    const near = nearest(),
+      goal = target();
+    document.querySelector("main")!.ariaLabel =
+      names[s.room] + " · " + tasks[s.quest] + " · " + (near?.name || "");
+    c.save();
+    if (s.room) c.drawImage(images[s.room], 0, 0, 1280, 720);
+    else {
+      c.drawImage(
+        images[0],
+        left / zoom,
+        top / zoom,
+        1280 / zoom,
+        720 / zoom,
+        0,
+        0,
+        1280,
+        720,
+      );
+      for (let i = 0; i < 60; i++) {
+        const a = x({ x: 754 + (i % 4) * 86 + ((i * 29) % 42), y: 0 }),
+          b = y({ x: 0, y: 829 + ((time * 126 + i * 13) % 131) });
+        dot(a, b, 1.8, 14, "#eeffff77");
+      }
+      if (s.quest === 3 || s.quest === 4) {
+        const a = x(seal),
+          b = y(seal);
+        for (let i = 0; i < 3; i++) {
+          c.beginPath();
+          c.arc(a, b, 17 + i * 13 + 3 * Math.sin(time * 4), 0, 7);
+          c.strokeStyle = "#73ffff";
+          c.lineWidth = 4;
+          c.stroke();
+        }
+      }
+      const trail = s.quest === 2 ? toMill : s.quest === 3 ? toSeal : path;
+      for (let i = 4; i < trail.length; i += 7) {
+        const a = x(trail[i]),
+          b = y(trail[i]);
+        if (s.quest === 2 || s.quest === 3) {
+          dot(a, b, 7, 5, "#502b26bb");
+          for (let j = -1; j < 2; j++)
+            dot(a + j * 6, b - 8 + Math.abs(j) * 2, 2.7, 3, "#502b26bb");
+        } else dot(a, b, 6, 6, gold, 2);
+      }
+    }
+    if (
+      s.room === 3 &&
+      (s.quest === 1 || (s.quest === 2 && time - escapeAt < 0.7))
+    ) {
+      const t = s.quest === 1 ? 0 : time - escapeAt;
+      sprite(
+        4,
+        1064 + t * 245,
+        337 - 64 * t - 15 * Math.abs(Math.sin(t * 17)),
+        86,
+      );
+    }
+    function drawPlayer() {
+      if (s.quest === 4)
+        sprite(
+          4,
+          x(s) - face * (s.room ? 112 : 78),
+          y(s) - 3,
+          s.room ? 90 : 64,
+        );
+      hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, true, false);
+    }
+    const list = spots();
+    if (s.room) drawPlayer();
+    else {
+      for (const a of [...list, s].sort((a, b) => a.y - b.y)) {
+        if (a === s) {
+          drawPlayer();
+          continue;
+        }
+        if (!("portrait" in a) || a.portrait < 0) continue;
+        if (a === crate && s.broken) {
+          badge("Починить", x(a), y(a), false, 17);
+          continue;
+        }
+        if (a === seal) {
+          const fleeing = escapePath[Math.floor((time - escapeAt) * 43)];
+          if (fleeing) {
+            sprite(
+              4,
+              x(fleeing),
+              y(fleeing) - Math.abs(Math.sin(time * 15)) * 13,
+              79,
+            );
+            continue;
+          }
+        }
+        const h = a.portrait === 4 ? 79 : a === crate ? 90 : 128;
+        sprite(
+          a.portrait,
+          x(a),
+          y(a),
+          h + (a === crate ? 0 : 2 * Math.sin(time * 4 + a.x)),
+        );
+      }
+      for (let i = 0; i < 21; i++) {
+        const u = (i * 187 + time * 34 - left * 0.65 + 3000) % 1390,
+          v = (i * 257 + time * 51 - top * 0.72 + 2200) % 790;
+        c.save();
+        c.translate(u, v);
+        c.rotate(time * 2 + i);
+        dot(0, 0, 7, 3, i % 2 ? "#ff8b21cc" : "#cf3527bb");
+        c.restore();
+      }
+    }
+    if (blocked) return c.restore();
+    for (const a of list) {
+      if (a === crate && s.broken) continue;
+      if (a === seal && time - escapeAt < escapePath.length / 43) continue;
+      const highlight = a === goal || a === near;
+      if (s.room && a !== exit && !highlight && distance(s, a) > 310) continue;
+      badge(
+        (a === goal ? "★ " : "") + a.name,
+        x(a),
+        y(a) -
+          (s.room
+            ? a === exit
+              ? 0
+              : 77
+            : a.portrait < 0
+              ? 61
+              : a.portrait >= 4
+                ? 103
+                : 153),
+        highlight,
+        s.room ? 23 : 20,
+      );
+    }
+    badge(names[s.room], 182, 46, false, 25);
+    badge(
+      s.room ? near?.name || "Осмотрись" : tasks[s.quest],
+      637,
+      46,
+      true,
+      24,
+    );
+    badge("Журнал", 929, 46);
+    badge("Карта", 1081, 46);
+    badge("II", 1210, 46, false, 28);
+    dot(146, 565, 95, 95, "#10244295", 3);
+    dot(146 + stick.x * 51, 565 + stick.y * 51, 41, 41, "#fff8dfbb", 2);
+    for (const [a, title, active] of [
+      [980, "Рывок", dash <= 0],
+      [
+        1157,
+        near === crate && s.broken ? "Чинить" : near?.name || "Действие",
+        !!near,
+      ],
+    ] as const) {
+      const r = a === 980 ? 60 : 82;
+      dot(a, 609, r + 3, r + 3, active ? gold : "#eee9");
+      dot(a, 609, r, r, active && a !== 980 ? "#a94421ee" : "#102442a8");
+      label(a === 980 ? "»" : "E", a, 593, 32, gold);
+      label(title, a, 628, Math.min(23, 222 / title.length));
+    }
+    if (fade > 0) {
+      box(0, 0, 1280, 720, "rgba(9,17,33," + fade * 2.5 + ")");
+      fade -= dt;
+    }
+    c.restore();
+  }
+  return { enter, render, pointer, key, pause, checkpoint };
+}
