@@ -5,8 +5,9 @@ const files = [
   "face.svg",
   "arena.png",
   "actors.png",
-  "192.png",
-  "512.png",
+  "combat.png",
+  "genin-192.png",
+  "genin-512.png",
   "app.webmanifest",
   "sw.js",
 ];

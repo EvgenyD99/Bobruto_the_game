@@ -7,6 +7,7 @@ import {
   ground,
   hero,
   puppet,
+  sweep,
   dot,
   box,
   label,
@@ -50,6 +51,8 @@ class Doll {
   max: number;
   wait = 1 + Math.random();
   warn = 0;
+  strike = 0;
+  from = { x: 0, y: 0 };
   hit = 0;
   kind = 0;
   target = { ...player };
@@ -91,7 +94,9 @@ let pack = 0,
 let cooldown = [0, 0, 0, 0, 0],
   dash = -1,
   velocity = { x: 0, y: 0 },
-  spin = 0;
+  spin = 0,
+  spinDir = 1;
+const turnDuration = 0.48;
 const maxHP = () => 100 + data.hp * 25,
   maxMP = () => 50 + data.mana * 25;
 let sound: AudioContext;
@@ -137,9 +142,12 @@ function panel(
 }
 const rank = () => (data.won ? "Генин" : "Ученик") + "  •  Ур. " + data.level;
 const expand = document.querySelector<HTMLButtonElement>("#expand")!;
-const installed = matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+const installed = matchMedia(
+  "(display-mode: standalone), (display-mode: fullscreen)",
+);
 const root = document.documentElement;
-const installTip = "Чтобы убрать панель браузера, добавь игру на главный экран и открой с иконки. На iPhone в Safari нажми «Поделиться» → «На экран Домой». На Android в меню Chrome выбери «Установить приложение» или «Добавить на главный экран».";
+const installTip =
+  "Чтобы убрать панель браузера, добавь игру на главный экран и открой с иконки. На iPhone в Safari нажми «Поделиться» → «На экран Домой». На Android в меню Chrome выбери «Установить приложение» или «Добавить на главный экран».";
 
 async function fullscreen(manual: boolean) {
   if (document.fullscreenElement || installed.matches) return;
@@ -152,7 +160,9 @@ async function fullscreen(manual: boolean) {
 }
 function refreshExpand() {
   expand.hidden = installed.matches || !!document.fullscreenElement;
-  expand.textContent = document.fullscreenEnabled ? "На весь экран" : "Как убрать панели?";
+  expand.textContent = document.fullscreenEnabled
+    ? "На весь экран"
+    : "Как убрать панели?";
 }
 expand.onclick = () => fullscreen(true);
 installed.addEventListener("change", refreshExpand);
@@ -165,10 +175,14 @@ function menu() {
     "<small>ДЕРЕВНЯ СКРЫТОЙ ПЛОТИНЫ</small><h1>БОБРУТО</h1><h2>ПУТЬ НИНДЗЯ</h2>",
     rank() + "<br>Глава 1 · Выпускной экзамен",
     [
-      ["Начать экзамен  ▶", () => {
-        if (navigator.maxTouchPoints && document.fullscreenEnabled) void fullscreen(false);
-        start(0);
-      }],
+      [
+        "Начать экзамен  ▶",
+        () => {
+          if (navigator.maxTouchPoints && document.fullscreenEnabled)
+            void fullscreen(false);
+          start(0);
+        },
+      ],
       ["?", help],
     ],
     true,
@@ -444,7 +458,8 @@ function tick(dt: number) {
   ) {
     chakra -= 20;
     cooldown[3] = 1.6;
-    spin = 0.3;
+    spin = turnDuration;
+    spinDir = dir;
     for (let d of enemies)
       if (dist(d, player) < 185) {
         hit(d, 55);
@@ -481,6 +496,7 @@ function tick(dt: number) {
   if (!enemies.length) return next();
   for (let d of enemies) {
     d.hit -= dt;
+    d.strike -= dt;
     if (d.type === "dummy") continue;
     for (const other of enemies)
       if (other !== d && dist(d, other) < 75)
@@ -498,6 +514,8 @@ function tick(dt: number) {
     if (d.warn > 0) {
       d.warn -= dt;
       if (d.warn <= 0) {
+        d.strike = 0.32;
+        d.from = { x: d.x, y: d.y };
         if (d.bow)
           shots.push({
             x: d.x,
@@ -534,6 +552,7 @@ function tick(dt: number) {
       if (d.wait <= 0 && (d.bow || near < 115 || d.boss)) {
         d.kind = d.boss ? (d.kind + 1) % 4 : 0;
         d.target = { ...player };
+        d.from = { x: d.x, y: d.y };
         d.warn = fast ? 0.55 : 0.85;
       }
     }
@@ -566,7 +585,7 @@ function draw() {
       }
     }
   for (let d of enemies) {
-    puppet(d.x, d.y, d.boss, d.bow, d.hit > 0);
+    puppet(d, elapsed);
     let y = d.y - (d.boss ? 175 : 102);
     if (!d.boss) {
       box(d.x - 36, y, 72, 9, "#301d29");
@@ -577,18 +596,21 @@ function draw() {
     }
   }
   let { x, y } = player;
-  if (spin > 0) dot(x, y, 185, 185, "#00ddd999");
+  const turn = spin > 0 ? Math.max(0.001, 1 - spin / turnDuration) : 0;
+  if (turn) sweep(x, y, turn, spinDir, power > 0);
   if (dash > -0.14) water(x, y, velocity.x, velocity.y);
   c.globalAlpha = inv > 0 ? 0.6 : 1;
   hero(
     x,
     y,
-    dir,
+    turn ? spinDir : dir,
     Math.sin(walk),
     Math.max(0, cooldown[0] * 3),
     data.won,
     power > 0,
     cooldown[1] > 0.5,
+    turn,
+    elapsed,
   );
   c.globalAlpha = 1;
   for (let s of shots) {
