@@ -23,3 +23,5 @@ jobs:
         with:
           path: dist
       - uses: actions/deploy-pages@v4
+      - name: Test live game in Chrome
+        run: node smoke.mjs https://evgenyd99.github.io/Bobruto_the_game/

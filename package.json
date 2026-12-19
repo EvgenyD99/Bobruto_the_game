@@ -11,5 +11,8 @@
     "phaser": "^3.90.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.8"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

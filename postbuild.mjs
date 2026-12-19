@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 const files = [
   "index.html",
   "face.svg",
+  "arena.png",
+  "actors.png",
   "192.png",
   "512.png",
   "app.webmanifest",

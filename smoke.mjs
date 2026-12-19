@@ -1,0 +1,80 @@
+import { chromium } from "playwright-core";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const url = process.argv[2] || "http://localhost:4180/";
+const asset = readFileSync("dist/index.html", "utf8").match(
+  /assets\/[^"]+.js/,
+)[0];
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || "/usr/bin/google-chrome",
+});
+try {
+  for (const mobile of [false, true]) {
+    const page = await browser.newPage({
+      viewport: mobile
+        ? { width: 844, height: 390 }
+        : { width: 1280, height: 720 },
+      hasTouch: mobile,
+      isMobile: mobile,
+    });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    for (let i = 0; i < 12; i++) {
+      const response = await page.goto(url + "?release=" + asset.split("/")[1]);
+      if (response.ok() && (await response.text()).includes(asset)) break;
+      if (i === 11) throw Error("Pages did not serve " + asset);
+      await page.waitForTimeout(5000);
+    }
+    await page.getByText("Начать экзамен", { exact: false }).click();
+    const waitTask = (word) =>
+      page.waitForFunction(
+        (w) => document.querySelector("main").ariaLabel?.includes(w),
+        word,
+        { timeout: 8000 },
+      );
+    await waitTask(mobile ? "Удар" : "палкой");
+    if (mobile) {
+      const session = await page.context().newCDPSession(page);
+      const { x, y, width, height } = await page.locator("main").boundingBox();
+      const touch = (type, ...ps) =>
+        session.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: ps.map(([a, b, id]) => ({
+            x: x + (a * width) / 1280,
+            y: y + (b * height) / 720,
+            id,
+          })),
+        });
+      await touch("touchStart", [146, 565, 1]);
+      await touch("touchMove", [227, 565, 1]);
+      await page.waitForTimeout(740);
+      await touch("touchEnd");
+      await touch("touchStart", [1050, 621, 2]);
+      await waitTask("сюрикен");
+      await touch("touchEnd");
+    } else {
+      await page.keyboard.down("d");
+      await page.waitForTimeout(740);
+      await page.keyboard.up("d");
+      await page.keyboard.down("j");
+      await waitTask("сюрикен");
+      await page.keyboard.up("j");
+    }
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller !== null,
+    );
+    await page.context().setOffline(true);
+    await page.goto(url);
+    await page.getByText("Начать экзамен", { exact: false }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      mobile ? "Touch" : "Keyboard",
+      url,
+      asset,
+      "tutorial and offline launch OK",
+    );
+    await page.context().close();
+  }
+} finally {
+  await browser.close();
+}

@@ -10,6 +10,8 @@ self.oninstall = (e) =>
       await cache.addAll([
         js,
         "./face.svg",
+        "./arena.png",
+        "./actors.png",
         "./192.png",
         "./512.png",
         "./app.webmanifest",

@@ -1,5 +1,16 @@
 import Phaser from "phaser";
-import { c, use, ground, hero, puppet, dot, box, label } from "./art";
+import {
+  c,
+  use,
+  ready,
+  water,
+  ground,
+  hero,
+  puppet,
+  dot,
+  box,
+  label,
+} from "./art";
 const screen = document.querySelector<HTMLElement>("#screen")!;
 const main = document.querySelector("main")!;
 const saveKey = "bobruto-v1";
@@ -30,7 +41,7 @@ function unit(x: number, y: number) {
   return { x: x / n, y: y / n };
 }
 function move(p: Point, v: Point, n: number) {
-  p.x = Phaser.Math.Clamp(p.x + v.x * n, 95, 1185);
+  p.x = Phaser.Math.Clamp(p.x + v.x * n, Math.max(140, 430 - p.y), 1120);
   p.y = Phaser.Math.Clamp(p.y + v.y * n, 230, 610);
 }
 const player = { x: 390, y: 400 };
@@ -78,7 +89,7 @@ let pack = 0,
   notice = "",
   timer = 0;
 let cooldown = [0, 0, 0, 0, 0],
-  dash = 0,
+  dash = -1,
   velocity = { x: 0, y: 0 },
   spin = 0;
 const maxHP = () => 100 + data.hp * 25,
@@ -175,7 +186,8 @@ function start(n: number, round = 0) {
   if (!n) {
     hp = maxHP();
     chakra = maxMP();
-    elapsed = kills = walk = rage = power = inv = dash = spin = combo = 0;
+    elapsed = kills = walk = rage = power = inv = spin = combo = 0;
+    dash = -1;
     dir = 1;
     cooldown.fill(0);
   }
@@ -204,8 +216,10 @@ function start(n: number, round = 0) {
     Array.from(types).forEach((t, i) =>
       enemies.push(
         new Doll(
-          650 + (i % 2) * 320,
-          245 + (i * 340) / (types.length - 1),
+          650 +
+            ((i + round) % 2) * 320 +
+            (round ? Math.random() * 160 - 80 : 0),
+          245 + (((i + round) % types.length) * 340) / (types.length - 1),
           t === "b" ? "bow" : t === "m" ? "melee" : "dummy",
           n === 6 ? 40 : 155 + round * 25,
         ),
@@ -371,6 +385,7 @@ function tick(dt: number) {
     }
   }
   if (v.x || v.y) walk += dt * 16;
+  else walk = 0;
   move(
     player,
     dash > 0 ? velocity : v,
@@ -488,6 +503,7 @@ function tick(dt: number) {
       }
     } else {
       d.wait -= dt;
+      if (d.bow && stage > 2 && near < 195) move(d, toward, -dt * 72);
       if (!d.bow && near > 85) move(d, toward, dt * (fast ? 170 : 105));
       if (d.wait <= 0 && (d.bow || near < 115 || d.boss)) {
         d.kind = d.boss ? (d.kind + 1) % 4 : 0;
@@ -503,15 +519,7 @@ function radius(d: Doll) {
 function draw() {
   c.drawImage(ground, 0, 0);
   if (stage < 0) {
-    hero(
-      917,
-      627,
-      5.3,
-      Math.sin(performance.now() / 400) * 0.2,
-      0,
-      data.won,
-      false,
-    );
+    hero(950, 627, 4.75, 0, 0, data.won, false);
     return;
   }
   for (let d of enemies)
@@ -544,7 +552,7 @@ function draw() {
   }
   let { x, y } = player;
   if (spin > 0) dot(x, y, 185, 185, "#00ddd999");
-  if (dash > 0) dot(x, y, 72, 25, "#58eeff99");
+  if (dash > -0.14) water(x, y, velocity.x, velocity.y);
   c.globalAlpha = inv > 0 ? 0.6 : 1;
   hero(
     x,
@@ -554,16 +562,18 @@ function draw() {
     Math.max(0, cooldown[0] * 3),
     data.won,
     power > 0,
+    cooldown[1] > 0.5,
   );
   c.globalAlpha = 1;
   for (let s of shots) {
     dot(s.x, s.y - 25, 12, 12, s.enemy ? "#ff3e13" : "#12435b", 2);
     label("✦", s.x, s.y - 25, 23);
   }
-  box(17, 14, 340, 104, "#122738ed", 18);
+  c.shadowColor = "#241629";
+  c.shadowBlur = 5;
   label(rank(), 179, 34, 21);
   [hp / maxHP(), chakra / maxMP(), rage / 100].forEach((value, i) => {
-    box(38, 51 + i * 21, 298, 15, "#413449");
+    box(36, 49 + i * 21, 302, 19, "#fff", 9, 3);
     box(
       38,
       51 + i * 21,
@@ -572,7 +582,8 @@ function draw() {
       ["#f54e39", "#41dcff", "#ffac2d"][i],
     );
   });
-  box(381, 17, 720, 63, "#122738ed", 20);
+  c.shadowBlur = 0;
+  box(399, 19, 686, 57, "#112033a6", 25);
   let task = tasks[stage];
   if (stage >= 3 && stage <= 5) task += "   •   " + (pack + 1) + "/4";
   if (navigator.maxTouchPoints)
@@ -586,29 +597,24 @@ function draw() {
       "У куклы нажми «Хвост»",
       task,
     ][stage];
+  if (main.ariaLabel !== task) main.ariaLabel = task;
   label(timer > 0 ? notice : task, 741, 49, 28);
   dot(1215, 53, 37, 37, "#142d40");
   box(1203, 39, 8, 28, "white");
   box(1219, 39, 8, 28, "white");
-  dot(146, 565, 99, 99, "#13273877", 3);
+  dot(146, 565, 99, 99, "#13273877");
+  c.strokeStyle = "white";
+  c.lineWidth = 3;
+  c.stroke();
   dot(146 + stick.x * 57, 565 + stick.y * 57, 42, 42, "#ffefe3ad");
   buttons.forEach(([bx, by, r], i) => {
     if ((i === 3 && !data.tail) || (i === 4 && (!data.awake || stage !== 7)))
       return;
     const disabled =
       cooldown[i] > 0 || (i === 3 && chakra < 20) || (i === 4 && rage < 100);
-    dot(
-      bx,
-      by,
-      r,
-      r,
-      disabled
-        ? "#28354199"
-        : ["#b64619", "#16495b", "#16495b", "#047d81", "#c42a20"][i],
-      4,
-    );
-    dot(bx, by, r - 5, r - 5, "transparent");
-    c.strokeStyle = "#ffe2a6";
+    dot(bx, by, r, r, disabled ? "#28354199" : "#1d263b99", 0);
+    dot(bx, by, r - 1, r - 1, "transparent");
+    c.strokeStyle = "white";
     c.lineWidth = 2;
     c.stroke();
     label(
@@ -627,12 +633,12 @@ class Academy extends Phaser.Scene {
     this.surface = this.textures.createCanvas("world", 1280, 720)!;
     use(this.surface.getContext());
     this.add.image(640, 360, "world");
-    menu();
+    ready.then(menu);
   }
   update(_: number, ms: number) {
     if (stage >= 0 && !screen.childElementCount)
       tick(Math.min(ms / 1000, 0.05));
-    draw();
+    if (stage >= 0 || screen.childElementCount) draw();
   }
 }
 new Phaser.Game({
