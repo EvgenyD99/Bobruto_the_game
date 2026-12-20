@@ -1,4 +1,4 @@
-import { streetTexture } from "./street";
+import { drawStreets } from "./street";
 import { c, hero, box, dot, label } from "./art";
 import { route, distance, walkable, type Point } from "./roads";
 const images = ["town", "home", "hall", "shop", "people"].map((name) => {
@@ -7,7 +7,6 @@ const images = ["town", "home", "hall", "shop", "people"].map((name) => {
   return image;
 });
 export const villageReady = Promise.all(images.map((i) => i.decode()));
-let street: HTMLCanvasElement | undefined;
 const names = ["Скрытая Плотина", "Дом Бобруто", "Резиденция", "Лапшичная"];
 const tasks = [
   "Найди Моти на площади",
@@ -416,7 +415,7 @@ export function village(
     const el = screen.querySelector("section")!;
     el.className = "map";
     const p = el.querySelector("p")!;
-    p.style.backgroundImage = "url(./town.webp)";
+    p.style.backgroundImage = "url(" + images[0].src + ")";
     const here = s.room ? doors[s.room - 1] : s;
     for (const a of [
       ...doors,
@@ -435,7 +434,8 @@ export function village(
       b.onclick = () => {
         screen.replaceChildren();
         if (s.room) change(0);
-        path = route(s, a);
+        // Approach Moti from the open plaza, clear of the bench and nameplate.
+        path = route(s, a === grandma ? { x: 608, y: 612 } : a);
         if (a.portrait >= 0)
           while (path.length && distance(path.at(-1)!, a) < 39) path.pop();
       };
@@ -545,16 +545,19 @@ export function village(
     label(text, x, y + 1, size, selected ? navy : "#fff6da");
   }
   function sprite(i: number, x: number, y: number, h: number) {
-    dot(x, y, h * 0.36, h * 0.075, "#321b2877");
+    const width = s.room
+      ? h
+      : (h * 1280 * c.canvas.height) / (720 * c.canvas.width);
+    dot(x, y, width * 0.36, h * 0.075, "#321b2877");
     c.drawImage(
       images[4],
       (i % 3) * 512,
       Math.floor(i / 3) * 512,
       512,
       512,
-      x - h / 2,
+      x - width / 2,
       y - h + 3,
-      h,
+      width,
       h,
     );
   }
@@ -562,11 +565,14 @@ export function village(
     time += dt;
     const blocked = !!screen.childElementCount;
     if (!blocked) move(dt, dx, dy);
-    const zoom = s.room ? 1 : 2;
-    const left = s.room ? 0 : clamp(s.x * zoom - 640, 0, 1448 * zoom - 1280);
-    const top = s.room ? 0 : clamp(s.y * zoom - 365, 0, 1086 * zoom - 720);
-    const x = (p: Point) => p.x * zoom - left,
-      y = (p: Point) => p.y * zoom - top;
+    // On wide phones show more landscape instead of stretching buildings.
+    const ratio = c.canvas.width / c.canvas.height;
+    const zoomY = s.room ? 1 : Math.max(2, (720 * ratio) / 1448);
+    const zoomX = s.room ? 1 : (zoomY * 1280) / (720 * ratio);
+    const left = s.room ? 0 : clamp(s.x * zoomX - 640, 0, 1448 * zoomX - 1280);
+    const top = s.room ? 0 : clamp(s.y * zoomY - 365, 0, 1086 * zoomY - 720);
+    const x = (p: Point) => p.x * zoomX - left,
+      y = (p: Point) => p.y * zoomY - top;
     const near = nearest(),
       goal = target();
     document.querySelector("main")!.ariaLabel =
@@ -574,8 +580,7 @@ export function village(
     c.save();
     if (s.room) c.drawImage(images[s.room], 0, 0, 1280, 720);
     else {
-      street ??= streetTexture(images[0]);
-      c.drawImage(street, left, top, 1280, 720, 0, 0, 1280, 720);
+      drawStreets(left, top, zoomX, zoomY, images[0]);
       for (let i = 0; i < 60; i++) {
         const a = x({ x: 754 + (i % 4) * 86 + ((i * 29) % 42), y: 0 }),
           b = y({ x: 0, y: 829 + ((time * 126 + i * 13) % 131) });

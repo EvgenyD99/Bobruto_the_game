@@ -133,6 +133,21 @@ try {
     await page.reload();
     await choose("В деревню");
     await waitTask("Загляни в лапшичную");
+    // All street tiles must decode on the installed offline copy.
+    assert.ok(
+      await page.evaluate(async () => {
+        const tiles = Array.from({ length: 12 }, (_, i) => {
+          const image = new Image();
+          image.src = "./streets/" + i + ".webp";
+          return image;
+        });
+        await Promise.all(tiles.map((image) => image.decode()));
+        return tiles.every(
+          (image) =>
+            image.naturalWidth === 1098 && image.naturalHeight === 1098,
+        );
+      }),
+    );
     assert.deepEqual(errors, []);
     console.log(
       mobile ? "Touch" : "Keyboard",
