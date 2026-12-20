@@ -12,6 +12,81 @@
     <link rel="apple-touch-icon" href="./genin-192.png" />
     <title>Бобруто — Путь ниндзя</title>
     <style>
+      .missions {
+        width: min(94vw, 150cqh);
+        padding: 3cqh;
+        background: linear-gradient(140deg, #213e59, #091934);
+        font-size: 3.5cqh;
+      }
+      .missions h2,
+      .missions b {
+        color: #ffdc92;
+      }
+      .missions button {
+        padding: 1.75cqh 2.4cqh;
+        font-size: 3.35cqh;
+      }
+      .missions button:last-child {
+        background: #203855;
+        color: ivory;
+        border-color: #ffc978;
+        box-shadow: none;
+      }
+      .missions p {
+        line-height: 1.45;
+      }
+      .pond,
+      .timer {
+        height: 5cqh;
+        margin: 4cqh auto;
+        position: relative;
+        background: #077aa6;
+        border-radius: 2cqh;
+      }
+      .pond i {
+        position: absolute;
+        background: #ffc453;
+        width: 25%;
+        height: 100%;
+      }
+      .pond b {
+        position: absolute;
+        background: white;
+        top: -20%;
+        height: 140%;
+        width: 2%;
+        border-radius: 1cqh;
+        animation: swim linear infinite alternate;
+      }
+      .timer {
+        background: #ffbc46;
+        height: 1.5cqh;
+        animation: order 15s linear forwards;
+        transform-origin: left;
+      }
+      @keyframes swim {
+        from {
+          left: 0;
+        }
+        to {
+          left: 98%;
+        }
+      }
+      @keyframes order {
+        to {
+          transform: scaleX(0);
+        }
+      }
+      #tour {
+        position: fixed;
+        bottom: 1.5cqh;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 5;
+        font-size: max(12px, 2.7vh);
+        padding: 1vh 2vh;
+        margin: 0;
+      }
       #screen:has(.talk) {
         align-items: end;
         background: linear-gradient(transparent 50%, #08152d99);

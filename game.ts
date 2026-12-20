@@ -1,3 +1,5 @@
+import { jobs, missions, newProgress } from "./missions";
+import { drawRival } from "./village";
 import { initial, village, villageReady } from "./village";
 import { streetLayer } from "./street";
 import Phaser from "phaser";
@@ -17,7 +19,9 @@ import {
 const screen = document.querySelector<HTMLElement>("#screen")!;
 const main = document.querySelector("main")!;
 const saveKey = "bobruto-v1";
+const tour = location.hash === "#tour";
 let data = {
+  ...newProgress(),
   level: 1,
   str: 0,
   mana: 0,
@@ -32,7 +36,30 @@ let data = {
 try {
   Object.assign(data, JSON.parse(localStorage.getItem(saveKey) || "{}"));
 } catch {}
+data.village = { ...initial, ...data.village };
+if (tour) {
+  Object.assign(data, {
+    won: true,
+    level: Math.max(data.level, 6),
+    tail: true,
+    awake: true,
+    bossRetry: null,
+  });
+  Object.assign(data.village, { room: 0, x: 888, y: 312, intro: true });
+  const exit = document.createElement("button");
+  exit.id = "tour";
+  exit.textContent = "Осмотр · Выйти без сохранения";
+  exit.onclick = () => {
+    history.replaceState(null, "", location.pathname + location.search);
+    location.reload();
+  };
+  document.body.append(exit);
+}
+window.addEventListener("hashchange", () => {
+  if ((location.hash === "#tour") !== tour) location.reload();
+});
 function save() {
+  if (tour) return;
   try {
     localStorage.setItem(saveKey, JSON.stringify(data));
   } catch {
@@ -69,7 +96,7 @@ class Doll {
     this.hp = this.max = hp;
   }
   get boss() {
-    return this.type === "boss";
+    return this.type === "boss" || this.type === "rival";
   }
   get bow() {
     return this.type === "bow";
@@ -101,7 +128,7 @@ let cooldown = [0, 0, 0, 0, 0],
   spin = 0,
   spinDir = 1;
 const turnDuration = 0.48;
-const maxHP = () => 100 + data.hp * 25,
+const maxHP = () => 100 + data.hp * 25 + (progress.obtained(1) ? 20 : 0),
   maxMP = () => 50 + data.mana * 25;
 let sound: AudioContext;
 function beep(f: number) {
@@ -180,7 +207,17 @@ function retryBoss() {
   start(bossStage);
 }
 
-const town = village(data.village, save, panel, menu, () => start(0));
+const progress = missions(data, save, panel);
+const town = village(
+  data.village,
+  save,
+  panel,
+  menu,
+  () => start(0),
+  data,
+  progress,
+  () => start(8),
+);
 function visit() {
   stage = -2;
   if (navigator.maxTouchPoints && document.fullscreenEnabled)
@@ -198,7 +235,7 @@ function menu() {
       (data.won
         ? "<br>Глава 2 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.2.2",
+      " · v0.3.0",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -227,6 +264,23 @@ function help() {
 }
 function pause() {
   if (stage === -2 && !screen.childElementCount) return town.pause();
+  if (stage === 8 && !screen.childElementCount) {
+    const food: [string, () => void][] = [];
+    if (data.active !== 0 && data.village.ramen && hp < maxHP())
+      food.push([
+        "Рамен +40",
+        () => {
+          hp = Math.min(maxHP(), hp + 40);
+          data.village.ramen--;
+          save();
+        },
+      ]);
+    return progress.show(
+      jobs[data.active].name,
+      "Выход в деревню начнёт испытание заново.",
+      [["Продолжить", () => {}], ...food, ["В деревню", visit]],
+    );
+  }
   if (stage >= 0 && !screen.childElementCount)
     panel(
       "<h2>Перерыв на рамен</h2>",
@@ -263,7 +317,7 @@ function start(n: number, round = 0) {
     }
     elapsed = kills = 0;
   }
-  if (n === 0 || n === bossStage) {
+  if (n === 0 || n === bossStage || (n === 8 && !round)) {
     hp = maxHP();
     chakra = maxMP();
     walk = rage = power = inv = spin = combo = 0;
@@ -272,6 +326,24 @@ function start(n: number, round = 0) {
     cooldown.fill(0);
   }
   Object.assign(player, { x: 380, y: 400 });
+  if (n === 8) {
+    if (!round) elapsed = kills = 0;
+    if (data.active === 2) enemies.push(new Doll(940, 410, "rival", 1350));
+    else {
+      const types = data.active === 0 ? "ddd" : ["mmm", "bbmm", "mbmbm"][round];
+      Array.from(types).forEach((t, i) =>
+        enemies.push(
+          new Doll(
+            645 + 140 * (i % 3),
+            245 + (i * 330) / (types.length - 1),
+            t === "d" ? "dummy" : t === "b" ? "bow" : "melee",
+            t === "d" ? 16 : 180 + round * 45,
+          ),
+        ),
+      );
+    }
+    return;
+  }
   if (n < 3)
     enemies.push(
       new Doll(
@@ -304,7 +376,29 @@ function start(n: number, round = 0) {
     );
   }
 }
+function lostMission() {
+  progress.show(
+    jobs[data.active].name,
+    data.active === 0
+      ? "Время вышло! Попаданий " + kills + " из 9."
+      : "Испытание не пройдено. Можно попробовать снова.",
+    [
+      ["Повторить", () => start(8)],
+      ["В деревню", visit],
+    ],
+  );
+}
 function next() {
+  if (stage === 8) {
+    if (data.active !== 2 && pack < 2) {
+      hp = Math.min(maxHP(), hp + 25);
+      start(8, pack + 1);
+      return;
+    }
+    visit();
+    progress.finish(data.active, kills);
+    return;
+  }
   beep(840);
   if (stage >= 3 && stage <= 5 && pack < 3) {
     hp = Math.min(maxHP(), hp + 30);
@@ -314,7 +408,7 @@ function next() {
   if (stage === bossStage) {
     data.bossRetry = null;
     data.won = true;
-    data.level = 6;
+    data.level = Math.max(6, data.level);
     save();
     panel(
       "<h2>Экзамен сдан! Ты генин!</h2>",
@@ -419,6 +513,7 @@ function hurt(n: number) {
   rage = Math.min(100, rage + 15);
   beep(102);
   if (hp <= 0) {
+    if (stage === 8) return lostMission();
     const atBoss = stage === bossStage;
     if (atBoss) {
       data.bossRetry = { kills, elapsed };
@@ -452,6 +547,12 @@ function hit(d: Doll, n: number) {
 }
 function tick(dt: number) {
   elapsed += dt;
+  const archery = stage === 8 && data.active === 0;
+  if (archery) {
+    if (elapsed >= 45) return lostMission();
+    for (const d of enemies)
+      d.y = 410 + Math.sin(elapsed * (1.15 + 0.4 * pack) + d.x) * 150;
+  }
   inv -= dt;
   power -= dt;
   dash -= dt;
@@ -471,8 +572,8 @@ function tick(dt: number) {
   if (held("Space") && cooldown[2] <= 0) {
     velocity = v.x || v.y ? v : { x: -dir, y: 0 };
     dash = 0.18;
-    inv = 0.36;
-    cooldown[2] = 1.25;
+    inv = progress.skill(0) ? 0.66 : 0.36;
+    cooldown[2] = progress.skill(1) ? 0.85 : 1.25;
     beep(550);
     if (stage === 2 && shots.some((s) => dist(s, player) < 275)) {
       next();
@@ -489,6 +590,7 @@ function tick(dt: number) {
   if (
     held("KeyJ") &&
     cooldown[0] <= 0 &&
+    !archery &&
     stage !== 1 &&
     stage !== 2 &&
     stage !== 6
@@ -497,33 +599,47 @@ function tick(dt: number) {
     cooldown[0] = 0.36;
     for (let d of enemies)
       if (dist(d, player) < (d.boss ? 150 : 115))
-        hit(d, (combo === 3 ? 26 : 15) * (1 + data.str * 0.2));
+        hit(
+          d,
+          ((combo === 3 ? 26 : 15) + (progress.obtained(2) ? 8 : 0)) *
+            (1 + data.str * 0.2),
+        );
   }
   if (held("KeyK") && cooldown[1] <= 0 && ![0, 2, 6].includes(stage)) {
-    cooldown[1] = 0.68;
+    cooldown[1] = progress.obtained(0) ? 0.49 : 0.68;
     shots.push({ ...player, v: aim, enemy: false });
+    if (progress.skill(3))
+      for (const angle of [-0.24, 0.24]) {
+        const a = Math.atan2(aim.y, aim.x) + angle;
+        shots.push({
+          ...player,
+          v: { x: Math.cos(a), y: Math.sin(a) },
+          enemy: false,
+        });
+      }
     beep(680);
   }
   if (
+    !archery &&
     data.tail &&
     held("KeyQ") &&
-    chakra >= 20 &&
+    chakra >= (progress.skill(5) ? 15 : 20) &&
     cooldown[3] <= 0 &&
     stage >= 3
   ) {
-    chakra -= 20;
+    chakra -= progress.skill(5) ? 15 : 20;
     cooldown[3] = 1.6;
     spin = turnDuration;
     spinDir = dir;
     for (let d of enemies)
-      if (dist(d, player) < 185) {
-        hit(d, 55);
+      if (dist(d, player) < (progress.skill(5) ? 245 : 185)) {
+        hit(d, progress.skill(4) ? 80 : 55);
         if (!d.boss) move(d, unit(d.x - player.x, d.y - player.y), 90);
       }
   }
   if (
     data.awake &&
-    stage === bossStage &&
+    (stage === bossStage || (stage === 8 && !archery)) &&
     rage >= 100 &&
     held("KeyR") &&
     power <= 0
@@ -543,7 +659,7 @@ function tick(dt: number) {
     if (!s.enemy)
       for (let d of enemies)
         if (dist(s, d) < (d.boss ? 57 : 37)) {
-          hit(d, 16);
+          hit(d, progress.skill(2) ? 24 : 16);
           s.x = -999;
           break;
         }
@@ -565,7 +681,7 @@ function tick(dt: number) {
     let near = dist(player, d),
       toward = unit(player.x - d.x, player.y - d.y),
       fast = d.boss && d.hp <= d.max / 2;
-    if (fast && !data.awake) {
+    if (fast && stage === bossStage && !data.awake) {
       data.awake = true;
       rage = 100;
       timer = 5;
@@ -646,7 +762,9 @@ function draw() {
       }
     }
   for (let d of enemies) {
-    puppet(d, elapsed);
+    if (d.type === "rival")
+      drawRival(d.x, d.y, d.strike, d.hit, elapsed, player.x);
+    else puppet(d, elapsed);
     let y = d.y - (d.boss ? 175 : 102);
     if (!d.boss) {
       box(d.x - 36, y, 72, 9, "#301d29");
@@ -695,7 +813,14 @@ function draw() {
   box(399, 19, 686, 57, "#112033a6", 25);
   let task = tasks[stage];
   if (stage >= 3 && stage <= 5) task += "   •   " + (pack + 1) + "/4";
-  if (navigator.maxTouchPoints)
+  if (stage === 8)
+    task =
+      data.active === 0
+        ? "Сюрикен · " + kills + "/9 · " + Math.ceil(45 - elapsed) + " с"
+        : data.active === 1
+          ? "Ореховая катастрофа · " + (pack + 1) + "/3"
+          : "Поединок с Сэйро";
+  else if (navigator.maxTouchPoints)
     task = [
       "Подойди к кукле и удерживай «Удар»",
       "Удерживай ✦ для броска сюрикена",
@@ -718,12 +843,15 @@ function draw() {
   dot(146 + stick.x * 57, 565 + stick.y * 57, 42, 42, "#ffefe3ad");
   buttons.forEach(([bx, by, r], i) => {
     if (
+      (stage === 8 && data.active === 0 && [0, 3, 4].includes(i)) ||
       (i === 3 && !data.tail) ||
-      (i === 4 && (!data.awake || stage !== bossStage))
+      (i === 4 && (!data.awake || (stage !== bossStage && stage !== 8)))
     )
       return;
     const disabled =
-      cooldown[i] > 0 || (i === 3 && chakra < 20) || (i === 4 && rage < 100);
+      cooldown[i] > 0 ||
+      (i === 3 && chakra < (progress.skill(5) ? 15 : 20)) ||
+      (i === 4 && rage < 100);
     dot(bx, by, r, r, disabled ? "#28354199" : "#1d263b99", 0);
     dot(bx, by, r - 1, r - 1, "transparent");
     c.strokeStyle = "white";
@@ -745,7 +873,7 @@ class Academy extends Phaser.Scene {
     this.surface = this.textures.createCanvas("world", 1280, 720)!;
     use(this.surface.getContext());
     this.add.image(640, 360, "world");
-    Promise.all([ready, villageReady]).then(menu);
+    Promise.all([ready, villageReady]).then(tour ? visit : menu);
   }
   update(_: number, ms: number) {
     const outside = stage === -2 && data.village.room === 0;

@@ -94,6 +94,27 @@ try {
     if (mobile) await retry.tap();
     else await retry.click();
     await waitTask("Деревянный страж");
+    const choose = async (name) => {
+      const button = page.getByRole("button", { name });
+      if (mobile) await button.tap();
+      else await button.click();
+    };
+    const original = await page.evaluate(() =>
+      localStorage.getItem("bobruto-v1"),
+    );
+    await page.goto(url + "#tour");
+    await page.waitForSelector("#tour");
+    await waitTask("Скрытая Плотина");
+    await page.keyboard.press("j");
+    await choose("Доска заданий");
+    await choose("Меткий хвост");
+    await choose("Взять задание");
+    await choose("Выйти без сохранения");
+    await page.getByText("Реванш со Стражем", { exact: true }).waitFor();
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("bobruto-v1")),
+      original,
+    );
     // An existing graduate must be able to enter the village offline.
     await page.evaluate(() =>
       localStorage.setItem(
@@ -102,11 +123,6 @@ try {
       ),
     );
     await page.reload();
-    const choose = async (name) => {
-      const button = page.getByRole("button", { name });
-      if (mobile) await button.tap();
-      else await button.click();
-    };
     await choose("В деревню");
     await choose("Показать карту");
     await choose("Моти");

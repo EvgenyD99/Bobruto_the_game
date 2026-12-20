@@ -1,3 +1,4 @@
+import { jobs, type missions } from "./missions";
 import { drawStreets } from "./street";
 import { c, hero, box, dot, label } from "./art";
 import { route, distance, walkable, type Point } from "./roads";
@@ -38,6 +39,9 @@ export function village(
   panel: (title: string, body: string, options: Option[]) => void,
   menu: () => void,
   exam: () => void,
+  player: { active: number; done: number[]; level: number },
+  progress: ReturnType<typeof missions>,
+  fight: () => void,
 ) {
   const screen = document.querySelector<HTMLElement>("#screen")!;
   let time = 0,
@@ -157,6 +161,8 @@ export function village(
             "А кот?",
             () => {
               s.xp += 50;
+              if (player.level < 15 && s.xp >= (player.level - 5) * 100)
+                player.level++;
               s.ramen++;
               advance(5);
               say(
@@ -317,6 +323,17 @@ export function village(
     },
     5,
   );
+  const pier = spot(172, 864, "Пристань", () =>
+    say(
+      "Рыбуши",
+      "Возьми поручение на доске. Пока ты читаешь, рыба успеет подрасти.",
+      -1,
+      [
+        ["Доска заданий", board],
+        ["Отойти", close],
+      ],
+    ),
+  );
   const exit = spot(640, 663, "Выйти", () => change(0));
   const rooms = [
     [
@@ -343,7 +360,7 @@ export function village(
       exit,
       spot(640, 411, "Дед Пень", () =>
         say("Дед Пень", "Истинная сила ниндзя заключается в… хр-р-р…", 5, [
-          ["Моё поручение", journal],
+          ["Доска заданий", board],
           ["Пусть спит", close],
         ]),
       ),
@@ -356,6 +373,7 @@ export function village(
             : "Камень холодный. В глубине мерцает синий знак.",
         ),
       ),
+      spot(422, 425, "Доска заданий", board),
       spot(934, 420, "Свитки", () =>
         say(
           "Архив",
@@ -381,12 +399,14 @@ export function village(
       friend,
       rival,
       crate,
+      pier,
       ...(s.quest === 2 ? [mill] : s.quest === 3 ? [seal] : []),
     ];
   }
   const toMill = route(doors[2], mill),
     toSeal = route(mill, seal);
   function target() {
+    if (player.active >= 0) return destination();
     return [grandma, doors[2], mill, seal, grandma][s.quest];
   }
   function nearest() {
@@ -394,20 +414,125 @@ export function village(
       .sort((a, b) => distance(s, a) - distance(s, b))
       .find((p) => distance(s, p) < (s.room ? 146 : 58));
   }
+  function destination() {
+    return [academy, friend, rival, doors[2], pier][player.active];
+  }
+  function goalText() {
+    return (
+      jobs[player.active]?.place ||
+      (s.quest === 5 && player.done.length < jobs.length
+        ? "Журнал · новые задания"
+        : tasks[s.quest])
+    );
+  }
+  function board() {
+    path = [];
+    const opts: Option[] = jobs.map((j, i) => [
+      (progress.obtained(i)
+        ? "✓ "
+        : player.active === i
+          ? "★ "
+          : j.rank + " · ") + j.name,
+      () => brief(i),
+    ]);
+    progress.show(
+      "Доска заданий",
+      "Выбери поручение · " +
+        player.done.length +
+        " из " +
+        jobs.length +
+        " выполнено",
+      [...opts, ["Назад", journal]],
+    );
+  }
+  function brief(id: number) {
+    const job = jobs[id],
+      done = progress.obtained(id);
+    const opts: Option[] = [];
+    if (!done)
+      opts.push([
+        player.active === id ? "К цели" : "Взять задание",
+        () => {
+          player.active = id;
+          checkpoint();
+          if (id === 3 && s.room === 3) return;
+          if (s.room) change(0);
+          travel(destination());
+        },
+      ]);
+    progress.show(
+      job.rank + " · " + job.name,
+      job.story +
+        "<br><b>" +
+        job.place +
+        " · " +
+        job.xp +
+        " опыта · " +
+        job.loot +
+        "</b><br>" +
+        (done ? "Выполнено" : "Подойди и нажми E или кнопку действия"),
+      [...opts, ["К доске", board]],
+    );
+  }
   function journal() {
-    panel(
-      "<h2>Котастрофа</h2>",
-      (s.quest === 5 ? "Завершено · Кот вернулся домой" : tasks[s.quest]) +
+    path = [];
+    progress.show(
+      "Журнал · Ур. " + player.level,
+      "Котастрофа · " +
+        (s.quest === 5 ? "Завершено" : tasks[s.quest]) +
+        "<br>" +
+        (jobs[player.active]?.name ||
+          "Поручения завершены · " + player.done.length + "/5") +
         "<br>Опыт · " +
         s.xp +
         "　 Рамен · " +
-        s.ramen +
-        "<br>WASD · E действие · Пробел рывок · M карта · J журнал",
+        s.ramen,
       [
+        ["Доска заданий", board],
+        ["Персонаж", progress.profile],
         ["Карта", map],
+        ...(player.active >= 0
+          ? [
+              [
+                "Следить за котом",
+                () => {
+                  player.active = -1;
+                  checkpoint();
+                },
+              ] as Option,
+            ]
+          : []),
         ["Закрыть", close],
       ],
     );
+  }
+  function interact() {
+    const a = nearest();
+    if (!a) return;
+    const id = player.active;
+    if (
+      (id !== 3 && a === destination()) ||
+      (id === 3 && s.room === 3 && a.name === "Рамэндзо")
+    ) {
+      const j = jobs[id];
+      say(j.place, j.story, id === 3 ? 6 : a.portrait, [
+        [
+          "Начать",
+          id === 3
+            ? () => progress.cook()
+            : id === 4
+              ? () => progress.fish()
+              : fight,
+        ],
+        ["Поговорить", a.act],
+        ["Позже", close],
+      ]);
+    } else a.act();
+  }
+  function travel(a: Spot) {
+    path = route(s, a === grandma ? { x: 608, y: 612 } : a);
+    if (a.portrait >= 0)
+      while (path.length && distance(path.at(-1)!, a) < 39) path.pop();
   }
   function map() {
     const goal = target();
@@ -421,6 +546,7 @@ export function village(
       ...doors,
       grandma,
       academy,
+      pier,
       rival,
       friend,
       ...(goal === mill || goal === seal ? [goal] : []),
@@ -434,10 +560,7 @@ export function village(
       b.onclick = () => {
         screen.replaceChildren();
         if (s.room) change(0);
-        // Approach Moti from the open plaza, clear of the bench and nameplate.
-        path = route(s, a === grandma ? { x: 608, y: 612 } : a);
-        if (a.portrait >= 0)
-          while (path.length && distance(path.at(-1)!, a) < 39) path.pop();
+        travel(a);
       };
       p.append(b);
     }
@@ -452,7 +575,7 @@ export function village(
     path = [];
     panel(
       "<h2>" + names[s.room] + "</h2>",
-      "Генин · Ур. 6<br>" + tasks[s.quest],
+      "Генин · Ур. " + player.level + "<br>" + goalText(),
       [
         ["Продолжить", close],
         ["Журнал", journal],
@@ -461,8 +584,9 @@ export function village(
     );
   }
   function key(code: string) {
-    if (code === "KeyE" || code === "Enter") nearest()?.act();
+    if (code === "KeyE" || code === "Enter") interact();
     if (code === "KeyM") map();
+    if (code === "KeyI") progress.profile();
     if (code === "KeyJ") journal();
     if (code === "Escape") pause();
     if (code === "Space" && dash <= 0) dash = 0.85;
@@ -576,7 +700,7 @@ export function village(
     const near = nearest(),
       goal = target();
     document.querySelector("main")!.ariaLabel =
-      names[s.room] + " · " + tasks[s.quest] + " · " + (near?.name || "");
+      names[s.room] + " · " + goalText() + " · " + (near?.name || "");
     c.save();
     if (s.room) c.drawImage(images[s.room], 0, 0, 1280, 720);
     else {
@@ -597,11 +721,18 @@ export function village(
           c.stroke();
         }
       }
-      const trail = s.quest === 2 ? toMill : s.quest === 3 ? toSeal : path;
+      const trail =
+        player.active >= 0
+          ? path
+          : s.quest === 2
+            ? toMill
+            : s.quest === 3
+              ? toSeal
+              : path;
       for (let i = 4; i < trail.length; i += 7) {
         const a = x(trail[i]),
           b = y(trail[i]);
-        if (s.quest === 2 || s.quest === 3) {
+        if (player.active < 0 && (s.quest === 2 || s.quest === 3)) {
           dot(a, b, 7, 5, "#502b26bb");
           for (let j = -1; j < 2; j++)
             dot(a + j * 6, b - 8 + Math.abs(j) * 2, 2.7, 3, "#502b26bb");
@@ -697,13 +828,7 @@ export function village(
       );
     }
     badge(names[s.room], 182, 46, false, 25);
-    badge(
-      s.room ? near?.name || "Осмотрись" : tasks[s.quest],
-      637,
-      46,
-      true,
-      24,
-    );
+    badge(s.room ? near?.name || "Осмотрись" : goalText(), 637, 46, true, 24);
     badge("Журнал", 929, 46);
     badge("Карта", 1081, 46);
     badge("II", 1210, 46, false, 28);
@@ -730,4 +855,31 @@ export function village(
     c.restore();
   }
   return { enter, render, pointer, key, pause, checkpoint };
+}
+
+export function drawRival(
+  x: number,
+  y: number,
+  strike: number,
+  hit: number,
+  t: number,
+  px: number,
+) {
+  c.save();
+  c.translate(x, y);
+  c.scale(px < x ? -1 : 1, 1);
+  dot(0, 0, 65, 13, "#38212c66");
+  if (hit > 0) c.globalAlpha = 0.6;
+  const lunge = Math.sin(Math.PI * Math.min(1, strike / 0.32));
+  c.translate(lunge * 48, Math.sin(t * 7) * 3);
+  c.rotate(0.28 * lunge);
+  c.drawImage(images[4], 0, 512, 512, 512, -79, -163, 166, 166);
+  if (strike > 0) {
+    c.beginPath();
+    c.arc(0, -80, 93, -1.2, 1.1);
+    c.lineWidth = 10;
+    c.strokeStyle = "#b6ffff";
+    c.stroke();
+  }
+  c.restore();
 }
