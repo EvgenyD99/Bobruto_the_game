@@ -42,6 +42,7 @@ export function village(
   player: { active: number; done: number[]; level: number },
   progress: ReturnType<typeof missions>,
   fight: () => void,
+  lab?: () => void,
 ) {
   const screen = document.querySelector<HTMLElement>("#screen")!;
   let time = 0,
@@ -579,6 +580,7 @@ export function village(
       [
         ["Продолжить", close],
         ["Журнал", journal],
+        ...(lab ? [["Тест баланса", lab] as Option] : []),
         ["В меню", menu],
       ],
     );

@@ -1,3 +1,4 @@
+import { bosses, buildFighter, configure, matchup } from "./balance";
 import { jobs, missions, newProgress } from "./missions";
 import { drawRival } from "./village";
 import { initial, village, villageReady } from "./village";
@@ -19,7 +20,8 @@ import {
 const screen = document.querySelector<HTMLElement>("#screen")!;
 const main = document.querySelector("main")!;
 const saveKey = "bobruto-v1";
-const tour = location.hash === "#tour";
+const entry = location.hash;
+const tour = entry === "#tour" || entry === "#balance";
 let data = {
   ...newProgress(),
   level: 1,
@@ -56,7 +58,7 @@ if (tour) {
   document.body.append(exit);
 }
 window.addEventListener("hashchange", () => {
-  if ((location.hash === "#tour") !== tour) location.reload();
+  if (location.hash !== entry && (tour || ["#tour", "#balance"].includes(location.hash))) location.reload();
 });
 function save() {
   if (tour) return;
@@ -217,6 +219,7 @@ const town = village(
   data,
   progress,
   () => start(8),
+  tour ? labMenu : undefined,
 );
 function visit() {
   stage = -2;
@@ -235,7 +238,7 @@ function menu() {
       (data.won
         ? "<br>Глава 2 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.3.0",
+      " · v0.3.1",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -262,7 +265,49 @@ function help() {
     [["Назад", menu]],
   );
 }
+// Retain the village object shared by missions and town. A trial replaces only
+// combat fields, never consumes items and cannot reach quest or exam rewards.
+let beforeTrial: typeof data | undefined;
+let hitsTaken = 0;
+function labMenu() {
+  if (!tour) return;
+  if (beforeTrial) Object.assign(data, beforeTrial);
+  beforeTrial = undefined;
+  stage = -1;
+  panel("<small>ОСМОТР · БЕЗ СОХРАНЕНИЯ</small><h2>Тест баланса</h2>", "", [
+    ["Начать бой", trial],
+    ["В деревню", visit],
+  ]);
+  configure(screen.querySelector("section")!);
+}
+function trial() {
+  if (!tour) return;
+  beforeTrial ??= { ...data };
+  Object.assign(data, buildFighter());
+  const f = matchup();
+  elapsed = kills = hitsTaken = 0;
+  start(f.guardian ? bossStage : 8);
+  if (f.dummy) enemies = [new Doll(900, 400, f.melee ? "melee" : "bow", f.hp)];
+  if (f.second) enemies[0].hp /= 2;
+  if (navigator.maxTouchPoints && document.fullscreenEnabled && !document.fullscreenElement)
+    void fullscreen(false);
+}
+function trialReport(title: string, paused = false) {
+  const f = matchup();
+  const options: [string, () => void][] = [
+    ["Повторить", trial],
+    ["Настройки боя", labMenu],
+  ];
+  if (paused) options.unshift(["Продолжить", () => {}]);
+  panel("<small>ТЕСТ БАЛАНСА</small><h2>" + title + "</h2>",
+    f.name + " · " + rank() + " · " + elapsed.toFixed(1) + " с<br>" +
+    "Здоровье героя " + Math.max(0, hp) + " / " + maxHP() +
+    " · Врага " + Math.ceil(Math.max(0, enemies[0]?.hp ?? 0)) + " / " + f.hp +
+    "<br>Пропущено ударов " + hitsTaken + " · Получено урона " + (maxHP() - hp),
+    options);
+}
 function pause() {
+  if (beforeTrial && !screen.childElementCount) return trialReport("Пауза", true);
   if (stage === -2 && !screen.childElementCount) return town.pause();
   if (stage === 8 && !screen.childElementCount) {
     const food: [string, () => void][] = [];
@@ -328,7 +373,7 @@ function start(n: number, round = 0) {
   Object.assign(player, { x: 380, y: 400 });
   if (n === 8) {
     if (!round) elapsed = kills = 0;
-    if (data.active === 2) enemies.push(new Doll(940, 410, "rival", 1350));
+    if (data.active === 2) enemies.push(new Doll(940, 410, "rival", bosses.rival.hp));
     else {
       const types = data.active === 0 ? "ddd" : ["mmm", "bbmm", "mbmbm"][round];
       Array.from(types).forEach((t, i) =>
@@ -354,7 +399,7 @@ function start(n: number, round = 0) {
       ),
     );
   else if (n === bossStage) {
-    enemies.push(new Doll(900, 400, "boss", 1900));
+    enemies.push(new Doll(900, 400, "boss", bosses.boss.hp));
   } else {
     if (n === 6) {
       data.tail = true;
@@ -389,6 +434,7 @@ function lostMission() {
   );
 }
 function next() {
+  if (beforeTrial) return trialReport("Победа");
   if (stage === 8) {
     if (data.active !== 2 && pack < 2) {
       hp = Math.min(maxHP(), hp + 25);
@@ -509,10 +555,12 @@ const held = (s: string) =>
 function hurt(n: number) {
   if (inv > 0) return;
   hp -= n;
+  if (beforeTrial) hitsTaken++;
   inv = 0.72;
   rage = Math.min(100, rage + 15);
   beep(102);
   if (hp <= 0) {
+    if (beforeTrial) return trialReport("Поражение");
     if (stage === 8) return lostMission();
     const atBoss = stage === bossStage;
     if (atBoss) {
@@ -730,7 +778,7 @@ function tick(dt: number) {
         d.kind = d.boss ? (d.kind + 1) % 4 : 0;
         d.target = { ...player };
         d.from = { x: d.x, y: d.y };
-        d.warn = fast ? 0.55 : 0.85;
+        d.warn = fast ? bosses[d.type === "boss" ? "boss" : "rival"].fastWindup : 0.85;
       }
     }
   }
@@ -831,6 +879,11 @@ function draw() {
       "У куклы нажми «Хвост»",
       task,
     ][stage];
+  if (beforeTrial && enemies.length) {
+    const d = enemies[0];
+    const phase = d.boss ? (d.hp <= d.max / 2 ? " II" : " I") : "";
+    task = matchup().name + phase + " · " + Math.ceil(d.hp) + " ОЗ · " + Math.floor(elapsed) + " с";
+  }
   if (main.ariaLabel !== task) main.ariaLabel = task;
   label(timer > 0 ? notice : task, 741, 49, 28);
   dot(1215, 53, 37, 37, "#142d40");
@@ -873,7 +926,7 @@ class Academy extends Phaser.Scene {
     this.surface = this.textures.createCanvas("world", 1280, 720)!;
     use(this.surface.getContext());
     this.add.image(640, 360, "world");
-    Promise.all([ready, villageReady]).then(tour ? visit : menu);
+    Promise.all([ready, villageReady]).then(entry === "#balance" ? labMenu : tour ? visit : menu);
   }
   update(_: number, ms: number) {
     const outside = stage === -2 && data.village.room === 0;

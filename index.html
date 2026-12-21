@@ -77,6 +77,33 @@
           transform: scaleX(0);
         }
       }
+      .lab { width: min(154cqh, 92%); padding: 3cqh; }
+      .lab p {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr 1fr;
+        gap: 2cqh;
+        text-align: left;
+        color: #ffdc92;
+        font-size: max(12px, 3cqh);
+      }
+      .lab select {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        margin-top: 1cqh;
+        padding: 2cqh 1cqh;
+        font: inherit;
+        color: ivory;
+        background: #254863;
+        border: 1px solid #6394a6;
+        border-radius: 1.4cqh;
+      }
+      .lab label { min-width: 0; }
+      .lab .gear, .lab #stats { grid-column: 1 / -1; text-align: center; color: ivory; }
+      .gear label { display: inline-flex; gap: 1cqh; align-items: center; padding: 2cqh; cursor: pointer; }
+      .gear input { width: 4cqh; height: 4cqh; accent-color: #ffb13c; }
+      .lab #stats { background: #0c2032; border-radius: 1cqh; padding: 1.5cqh; }
+      .lab button:last-child { background: #254863; color: ivory; border-color: #ffdc92; box-shadow: none; }
       #tour {
         position: fixed;
         bottom: 1.5cqh;
