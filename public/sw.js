@@ -7,7 +7,11 @@ self.oninstall = (e) =>
       const js = (await html.clone().text()).match(
         /src="(\.\/assets\/[^"]+\.js)"/,
       )[1];
+      const css = (await html.clone().text()).match(
+        /href="(\.\/assets\/[^"]+\.css)"/,
+      )[1];
       await cache.addAll([
+        css,
         js,
         "./face.svg",
         "./arena.png",

@@ -130,7 +130,7 @@ let cooldown = [0, 0, 0, 0, 0],
   spin = 0,
   spinDir = 1;
 const turnDuration = 0.48;
-const maxHP = () => 100 + data.hp * 25 + (progress.obtained(1) ? 20 : 0),
+const maxHP = () => 100 + data.hp * 25 + (progress.wearing(1) ? 20 : 0),
   maxMP = () => 50 + data.mana * 25;
 let sound: AudioContext;
 function beep(f: number) {
@@ -238,7 +238,7 @@ function menu() {
       (data.won
         ? "<br>Глава 2 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.3.1",
+      " · v0.3.2",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -250,6 +250,7 @@ function menu() {
           else start(0);
         },
       ],
+      ["Инвентарь", () => progress.bag(menu)],
       ["?", help],
       ...(data.bossRetry
         ? [["Начать экзамен заново", () => start(0)] as [string, () => void]]
@@ -649,12 +650,12 @@ function tick(dt: number) {
       if (dist(d, player) < (d.boss ? 150 : 115))
         hit(
           d,
-          ((combo === 3 ? 26 : 15) + (progress.obtained(2) ? 8 : 0)) *
+          ((combo === 3 ? 26 : 15) + (progress.wearing(2) ? 8 : 0)) *
             (1 + data.str * 0.2),
         );
   }
   if (held("KeyK") && cooldown[1] <= 0 && ![0, 2, 6].includes(stage)) {
-    cooldown[1] = progress.obtained(0) ? 0.49 : 0.68;
+    cooldown[1] = progress.wearing(0) ? 0.49 : 0.68;
     shots.push({ ...player, v: aim, enemy: false });
     if (progress.skill(3))
       for (const angle of [-0.24, 0.24]) {

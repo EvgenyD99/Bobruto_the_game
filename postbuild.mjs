@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 const files = [
   "index.html",
+  readFileSync("dist/index.html", "utf8").match(/assets\/[^"]+\.css/)[0],
   "face.svg",
   "arena.png",
   "actors.png",

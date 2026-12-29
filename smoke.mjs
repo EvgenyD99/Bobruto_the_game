@@ -190,6 +190,38 @@ try {
         );
       }),
     );
+    // Previous graduates have no stowed field. All earned gear should work offline.
+    await pauseTrial();
+    await choose("В меню");
+    await page.evaluate(() => localStorage.setItem("bobruto-v1", JSON.stringify({
+      level: 7, won: true, done: [0, 1, 2, 4], village: { intro: true, ramen: 2 },
+    })));
+    await page.reload();
+    await choose("В деревню");
+    await waitTask("Скрытая Плотина");
+    if (mobile) {
+      const r = await page.locator("main").boundingBox();
+      await page.touchscreen.tap(r.width * 785/1280, r.height * 46/720);
+    } else await page.keyboard.press("b");
+    const detail = page.locator(".details");
+    await detail.waitFor();
+    assert.equal(await page.locator(".slots button").count(), 9);
+    assert.equal(await page.locator(".slots").evaluate(el => getComputedStyle(el).display), "grid");
+    assert.match(await detail.innerText(), /Боевая дубинка/);
+    await choose("Ореховый жилет");
+    await choose("Снять");
+    await choose("Закрыть");
+    await page.keyboard.press("i");
+    assert.match(await page.locator("#screen").innerText(), /Здоровье 100/);
+    await page.reload();
+    await choose("Инвентарь");
+    await choose("Ореховый жилет");
+    await choose("Надеть");
+    await choose("Закрыть");
+    await choose("В деревню");
+    await waitTask("Скрытая Плотина");
+    await page.keyboard.press("i");
+    assert.match(await page.locator("#screen").innerText(), /Здоровье 120/);
     assert.deepEqual(errors, []);
     console.log(
       mobile ? "Touch" : "Keyboard",

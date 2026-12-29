@@ -588,6 +588,7 @@ export function village(
   function key(code: string) {
     if (code === "KeyE" || code === "Enter") interact();
     if (code === "KeyM") map();
+    if (code === "KeyB") progress.bag();
     if (code === "KeyI") progress.profile();
     if (code === "KeyJ") journal();
     if (code === "Escape") pause();
@@ -597,6 +598,7 @@ export function village(
     if (y < 100) {
       if (x > 1160) pause();
       else if (x > 1000) map();
+      else if (x > 700 && x < 860) progress.bag();
       else journal();
       return true;
     }
@@ -830,7 +832,8 @@ export function village(
       );
     }
     badge(names[s.room], 182, 46, false, 25);
-    badge(s.room ? near?.name || "Осмотрись" : goalText(), 637, 46, true, 24);
+    badge(s.room ? near?.name || "Осмотрись" : goalText(), 520, 46, true, 22);
+    badge("Рюкзак", 785, 46, false, 24);
     badge("Журнал", 929, 46);
     badge("Карта", 1081, 46);
     badge("II", 1210, 46, false, 28);

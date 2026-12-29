@@ -17,6 +17,7 @@ export function buildFighter() {
     level, hp, str, mana, speed,
     won: level >= 6, awake: level >= 6, tail: level >= 4,
     skills: [0, 2, 4, 1, 3, 5].slice(0, Math.max(0, level - 6)),
+    stowed: [],
     done: gear.map((_, i) => i).filter(i => choice.gear[i]),
     active: choice.foe === 1 ? 2 : 1,
   };

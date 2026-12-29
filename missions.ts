@@ -1,3 +1,4 @@
+import { equipped, inventory } from "./inventory";
 export const jobs = [
   {
     name: "Меткий хвост",
@@ -48,10 +49,12 @@ export const jobs = [
 export const newProgress = () => ({
   active: -1,
   done: [] as number[],
+  stowed: [] as number[],
   skills: [] as number[],
   boosts: 0,
 });
 type Progress = ReturnType<typeof newProgress> & {
+  won: boolean;
   level: number;
   str: number;
   mana: number;
@@ -68,6 +71,7 @@ export function missions(
   const s = p.village;
   const close = () => {};
   const skill = (i: number) => p.skills.includes(i);
+  const wearing = (i: number) => equipped(p, i);
   const obtained = (i: number) => p.done.includes(i);
   const points = () => p.level - 6 - p.skills.length;
   function show(title: string, text: string, actions: Option[]) {
@@ -130,7 +134,7 @@ export function missions(
         " / " +
         (p.level - 5) * 100 +
         "　 •　 Здоровье " +
-        (100 + p.hp * 25 + (obtained(1) ? 20 : 0)) +
+        (100 + p.hp * 25 + (wearing(1) ? 20 : 0)) +
         "　 •　 Чакра " +
         (50 + p.mana * 25) +
         "<br>Сила +" +
@@ -142,7 +146,7 @@ export function missions(
       [
         ...opts,
         ["Техники · " + points(), tree],
-        ["Инвентарь", bag],
+        ["Инвентарь", () => bag(profile)],
         ["Закрыть", close],
       ],
     );
@@ -198,24 +202,8 @@ export function missions(
       [...opts, ["Назад", tree]],
     );
   }
-  function bag() {
-    show(
-      "Инвентарь",
-      "<b>Надето автоматически</b><br>Повязка генина · " +
-        (obtained(1) ? "Необычный жилет (+20 здоровья)" : "Футболка") +
-        "<br>" +
-        (obtained(2) ? "Редкая дубинка (+8 урона)" : "Обычная палка") +
-        " · " +
-        (obtained(0)
-          ? "Необычный подсумок (быстрее броски)"
-          : "Сумка для сюрикенов") +
-        "<br>Рамен × " +
-        s.ramen +
-        "　 •　 Рыба × " +
-        (obtained(4) ? 5 : 0) +
-        "<br>Рамен можно съесть в паузе боевого поручения.",
-      [["Назад", profile]],
-    );
+  function bag(back = close) {
+    inventory(p, jobs, save, panel, back);
   }
   function fish(count = 0, miss = 0) {
     const left = 10 + Math.floor(Math.random() * 52);
@@ -301,5 +289,5 @@ export function missions(
       ],
     );
   }
-  return { show, profile, finish, cook, fish, skill, obtained, points };
+  return { show, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
 }
