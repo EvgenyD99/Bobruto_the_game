@@ -1,6 +1,7 @@
+import { ropes, thief, cart, chaseTime, drawRopes, drawThief, drawCart } from "./contracts";
 import { fan, rivalHit, rivalZone } from "./rival";
 import { bosses, buildFighter, configure, matchup } from "./balance";
-import { jobs, missions, newProgress } from "./missions";
+import { CART, KNOTS, jobs, missions, newProgress } from "./missions";
 import { drawRival } from "./village";
 import { initial, village, villageReady } from "./village";
 import { streetLayer } from "./street";
@@ -111,6 +112,10 @@ let enemies: Doll[] = [],
   keys = new Set<string>(),
   stick = { x: 0, y: 0 },
   joystick = -1;
+let cut = 0, cargo = 100;
+const knots = () => stage === 8 && data.active === KNOTS;
+const delivery = () => stage === 8 && data.active === CART;
+const chasing = () => delivery() && !data.cartReady;
 let pack = 0,
   stage = -1,
   hp = 100,
@@ -239,7 +244,7 @@ function menu() {
       (data.won
         ? "<br>Глава 1 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.3.3",
+      " · v0.3.4",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -324,7 +329,7 @@ function pause() {
       ]);
     return progress.show(
       jobs[data.active].name,
-      "Выход в деревню начнёт испытание заново.",
+      delivery() && data.cartReady ? "Вор пойман. Можно вернуться к началу обороны." : "Выход в деревню начнёт испытание заново.",
       [["Продолжить", () => {}], ...food, ["В деревню", visit]],
     );
   }
@@ -375,6 +380,21 @@ function start(n: number, round = 0) {
   Object.assign(player, { x: 380, y: 400 });
   if (n === 8) {
     if (!round) elapsed = kills = 0;
+    if (knots()) {
+      cut = 0;
+      enemies = [new Doll(300,535,"bow",95), new Doll(1060,270,"bow",95)];
+      return;
+    }
+    if (delivery()) {
+      if (!round) cargo = 100;
+      if (chasing()) return;
+      Object.assign(player, {x: 625, y: 315});
+      enemies = [new Doll(225,390,"melee",110), new Doll(1060,475,"melee",110)];
+      if (round) enemies.push(new Doll(620,240,"bow",100), new Doll(1020,270,"melee",110));
+      notice = round ? "Волна 2 · Береги груз!" : "Вор пойман! Защити тележку";
+      timer = 1.4;
+      return;
+    }
     if (data.active === 2) enemies.push(new Doll(940, 410, "rival", bosses.rival.hp));
     else {
       const types = data.active === 0 ? "ddd" : ["mmm", "bbmm", "mbmbm"][round];
@@ -426,6 +446,8 @@ function start(n: number, round = 0) {
 function lostMission() {
   progress.show(
     jobs[data.active].name,
+    chasing() ? "Вор скрылся! Перехвати его рывком на повороте." :
+    delivery() ? (cargo <= 0 ? "Тележка разбита!" : "Бобруто устал!") + " Повтори оборону без погони." :
     data.active === 0
       ? "Время вышло! Попаданий " + kills + " из 9."
       : "Испытание не пройдено. Можно попробовать снова.",
@@ -438,7 +460,7 @@ function lostMission() {
 function next() {
   if (beforeTrial) return trialReport("Победа");
   if (stage === 8) {
-    if (data.active !== 2 && pack < 2) {
+    if (((data.active === 0 || data.active === 1) && pack < 2) || (delivery() && pack === 0)) {
       hp = Math.min(maxHP(), hp + 25);
       start(8, pack + 1);
       return;
@@ -614,13 +636,12 @@ function tick(dt: number) {
     stick.x + Number(held("KeyD")) - Number(held("KeyA")),
     stick.y + Number(held("KeyS")) - Number(held("KeyW")),
   );
-  const target = enemies.reduce((a, b) =>
-    dist(player, a) < dist(player, b) ? a : b,
-  );
+  const target = chasing() ? thief(elapsed) : enemies.reduce<Point>((a,b) =>
+    dist(player, a) < dist(player, b) ? a : b, knots() ? ropes[cut] : enemies[0]);
   let aim = unit(target.x - player.x, target.y - player.y);
   dir = aim.x < 0 ? -1 : 1;
   if (held("Space") && cooldown[2] <= 0) {
-    velocity = v.x || v.y ? v : { x: -dir, y: 0 };
+    velocity = v.x || v.y ? v : chasing() ? aim : { x: -dir, y: 0 };
     dash = 0.18;
     inv = progress.skill(0) ? 0.66 : 0.36;
     cooldown[2] = progress.skill(1) ? 0.85 : 1.25;
@@ -637,6 +658,14 @@ function tick(dt: number) {
     dash > 0 ? velocity : v,
     dt * (dash > 0 ? 900 : 230 * (1 + data.speed * 0.15)),
   );
+  if (chasing()) {
+    if (dist(player, target) < 70) {
+      data.cartReady = true;
+      save();
+      start(8);
+    } else if (elapsed >= chaseTime) lostMission();
+    return;
+  }
   if (
     held("KeyJ") &&
     cooldown[0] <= 0 &&
@@ -647,6 +676,19 @@ function tick(dt: number) {
   ) {
     combo = cooldown[0] < -0.5 ? 1 : (combo % 3) + 1;
     cooldown[0] = data.katana ? 0.29 : 0.36;
+    if (knots()) {
+      const i = ropes.findIndex((r,i) => i >= cut && dist(player,r) < (data.katana ? 140 : 115));
+      if (i === cut) {
+        beep(640 + cut * 140);
+        if (++cut === ropes.length) return next();
+        notice = "Готово! К узлу " + (cut+1);
+        timer = .7;
+      } else if (i >= 0) {
+        notice = "Узел затянулся! Сначала № " + (cut+1);
+        timer = .8;
+        cooldown[0] = .65;
+      }
+    }
     for (let d of enemies)
       if (dist(d, player) < (d.boss ? 150 : 115) + (data.katana ? 25 : 0))
         hit(
@@ -720,7 +762,7 @@ function tick(dt: number) {
     if (d.hp <= 0) kills++;
     return d.hp > 0;
   });
-  if (!enemies.length) return next();
+  if (!enemies.length && !knots()) return next();
   for (let d of enemies) {
     d.hit -= dt;
     d.strike -= dt;
@@ -728,8 +770,10 @@ function tick(dt: number) {
     for (const other of enemies)
       if (other !== d && dist(d, other) < 75)
         move(d, unit(d.x - other.x, d.y - other.y), dt * 85);
-    let near = dist(player, d),
-      toward = unit(player.x - d.x, player.y - d.y),
+    const raider = delivery() && !d.bow;
+    const goal = raider ? cart : player;
+    let near = dist(goal, d),
+      toward = unit(goal.x - d.x, goal.y - d.y),
       fast = d.boss && d.hp <= d.max / 2;
     if (fast && stage === bossStage && !data.awake) {
       data.awake = true;
@@ -743,7 +787,13 @@ function tick(dt: number) {
       if (d.warn <= 0) {
         d.strike = 0.32;
         d.from = { x: d.x, y: d.y };
-        if (d.type === "rival") {
+        if (raider) {
+          if (dist(d, cart) < 130) {
+            cargo = Math.max(0,cargo - 12);
+            beep(135);
+            if (!cargo) return lostMission();
+          }
+        } else if (d.type === "rival") {
           if (d.kind === 2) {
             for (const v of fan(d)) shots.push({ x: d.x, y: d.y, v, enemy: true });
           } else if (rivalHit(d, player)) hurt(d.kind === 3 ? 16 : 18);
@@ -782,7 +832,7 @@ function tick(dt: number) {
       if (!d.bow && near > 85) move(d, toward, dt * (fast ? 170 : 105));
       if (d.wait <= 0 && (d.bow || near < 115 || d.boss)) {
         d.kind = d.boss ? (d.kind + 1) % 4 : 0;
-        d.target = { ...player };
+        d.target = { ...goal };
         d.from = { x: d.x, y: d.y };
         d.warn = fast ? bosses[d.type === "boss" ? "boss" : "rival"].fastWindup : 0.85;
       }
@@ -798,6 +848,9 @@ function draw() {
     hero(950, 627, 4.75, 0, 0, data.won, false, false, 0, 0, data.katana);
     return;
   }
+  if (knots()) drawRopes(cut, elapsed);
+  if (chasing()) drawThief(elapsed);
+  else if (delivery()) drawCart(cargo);
   for (let d of enemies)
     if (d.type === "rival" && (d.warn > 0 || d.strike > 0)) {
       rivalZone(c, d, Math.max(0,d.strike));
@@ -872,6 +925,9 @@ function draw() {
   if (stage >= 3 && stage <= 5) task += "   •   " + (pack + 1) + "/4";
   if (stage === 8)
     task =
+      knots() ? "Узел " + Math.min(3,cut+1) + "/3 · Подойди и бей" :
+      chasing() ? "Догони вора · Рывок · " + Math.max(0, Math.ceil(chaseTime-elapsed)) + " с" :
+      delivery() ? "Груз " + cargo + "% · Волна " + (pack+1) + "/2" :
       data.active === 0
         ? "Сюрикен · " + kills + "/9 · " + Math.ceil(45 - elapsed) + " с"
         : data.active === 1
@@ -905,6 +961,7 @@ function draw() {
   dot(146 + stick.x * 57, 565 + stick.y * 57, 42, 42, "#ffefe3ad");
   buttons.forEach(([bx, by, r], i) => {
     if (
+      (chasing() && i !== 2) ||
       (stage === 8 && data.active === 0 && [0, 3, 4].includes(i)) ||
       (i === 3 && !data.tail) ||
       (i === 4 && (!data.awake || (stage !== bossStage && stage !== 8)))

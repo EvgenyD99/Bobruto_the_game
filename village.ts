@@ -1,4 +1,4 @@
-import { jobs, type missions } from "./missions";
+import { CART, repeatXP, jobs, type missions } from "./missions";
 import { drawStreets } from "./street";
 import { c, hero, box, dot, label } from "./art";
 import { route, distance, walkable, type Point } from "./roads";
@@ -39,7 +39,7 @@ export function village(
   panel: (title: string, body: string, options: Option[]) => void,
   menu: () => void,
   exam: () => void,
-  player: { active: number; done: number[]; level: number; katana: boolean },
+  player: { active: number; done: number[]; level: number; katana: boolean; cartReady: boolean },
   progress: ReturnType<typeof missions>,
   fight: () => void,
   lab?: () => void,
@@ -416,7 +416,7 @@ export function village(
       .find((p) => distance(s, p) < (s.room ? 146 : 58));
   }
   function destination() {
-    return [academy, friend, rival, doors[2], pier][player.active];
+    return [academy, friend, rival, doors[2], pier, academy, friend][player.active];
   }
   function goalText() {
     return (
@@ -429,10 +429,10 @@ export function village(
   function board() {
     path = [];
     const opts: Option[] = jobs.map((j, i) => [
-      (progress.obtained(i)
-        ? "✓ "
-        : player.active === i
-          ? "★ "
+      (player.active === i
+        ? "★ "
+        : progress.obtained(i)
+          ? "✓ "
           : j.rank + " · ") + j.name,
       () => brief(i),
     ]);
@@ -442,38 +442,31 @@ export function village(
         player.done.length +
         " из " +
         jobs.length +
-        " выполнено",
+        " выполнено · ✓ можно повторить",
       [...opts, ["Назад", journal]],
     );
+    document.querySelector("#screen section")!.classList.add("board");
   }
   function brief(id: number) {
     const job = jobs[id],
       done = progress.obtained(id);
     const opts: Option[] = [];
-    if (!done)
-      opts.push([
-        player.active === id ? "К цели" : "Взять задание",
-        () => {
-          player.active = id;
-          checkpoint();
-          if (id === 3 && s.room === 3) return;
-          if (s.room) change(0);
-          travel(destination());
-        },
-      ]);
-    progress.show(
-      job.rank + " · " + job.name,
-      job.story +
-        "<br><b>" +
-        job.place +
-        " · " +
-        job.xp +
-        " опыта · " +
-        job.loot +
-        "</b><br>" +
-        (done ? "Выполнено" : "Подойди и нажми E или кнопку действия"),
-      [...opts, ["К доске", board]],
-    );
+    const resume = id === CART && player.cartReady;
+    opts.push([
+      player.active === id ? "К цели" : done ? "Повторить задание" : "Взять задание",
+      () => {
+        player.active = id;
+        checkpoint();
+        if (id === 3 && s.room === 3) return;
+        if (s.room) change(0);
+        travel(destination());
+      },
+    ]);
+    progress.show(job.rank + " · " + job.name,
+        (resume ? "Вор пойман! Возвращайся к обороне тележки." : job.story) +
+        "<br><b>" + job.place + " · " + (done ? "Повтор · " + repeatXP + " опыта без предметов" :
+          job.xp + " опыта · " + job.loot) + "</b><br>Подойди и нажми E или кнопку действия",
+        [...opts, ["К доске", board]]);
   }
   function journal() {
     path = [];
@@ -483,13 +476,14 @@ export function village(
         (s.quest === 5 ? "Завершено" : tasks[s.quest]) +
         "<br>" +
         (jobs[player.active]?.name ||
-          "Поручения завершены · " + player.done.length + "/5") +
+          "Выполнено поручений · " + player.done.length + "/" + jobs.length) +
         "<br>Опыт · " +
         s.xp +
         "　 Рамен · " +
         s.ramen,
       [
         ["Доска заданий", board],
+        ["Достижения", () => progress.achievements(journal)],
         ["Персонаж", progress.profile],
         ["Карта", map],
         ...(player.active >= 0
@@ -516,7 +510,7 @@ export function village(
       (id === 3 && s.room === 3 && a.name === "Рамэндзо")
     ) {
       const j = jobs[id];
-      say(j.place, j.story, id === 3 ? 6 : a.portrait, [
+      say(j.place, id === CART && player.cartReady ? "Вора мы поймали. Осталось защитить тележку! Сначала останови кукол с красным поясом." : j.story, id === 3 ? 6 : a.portrait, [
         [
           "Начать",
           id === 3

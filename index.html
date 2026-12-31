@@ -18,6 +18,17 @@
         background: linear-gradient(140deg, #213e59, #091934);
         font-size: 3.5cqh;
       }
+      .board, .medals {
+        display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5cqh;
+      }
+      .board h2, .board p { grid-column:1 / -1; margin:0 0 1cqh }
+      .board button { margin:0; min-height:10cqh }
+      .medals > span {
+        background:#0b1c30; border:1px solid #47718b; border-radius:1.6cqh;
+        text-align:left; padding:1cqh 2cqh; font-size:2.9cqh;
+      }
+      .medals .earned { border-color:#ffcf77; background:#224548 }
+      .medals span:not(.earned) b { color:#bcd1de }
       .missions h2,
       .missions b {
         color: #ffdc92;

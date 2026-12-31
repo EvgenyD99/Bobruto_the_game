@@ -45,9 +45,22 @@ export const jobs = [
     loot: "Пять рыб",
     xp: 70,
   },
+  {
+    name: "Три узла", rank: "C", place: "Ивао", xp: 90, loot: "Знак «Острый глаз»",
+    story: "Оставь хоть один мост целым! Подойди к золотому узлу и бей вблизи. Разруби 1, 2, 3 по порядку под огнём стрелков.",
+  },
+  {
+    name: "Не тот мешок", rank: "C", place: "Кедрик", xp: 110, loot: "Знак «Страж груза»",
+    story: "Вместо орехов я спрятал в мешок свиток патруля! Догони вора за 18 секунд и защити тележку от двух волн кукол.",
+  },
 ];
+export const KNOTS = 5, CART = 6, repeatXP = 20;
 export const newProgress = () => ({
   active: -1,
+  repeats: 0,
+  cartReady: false,
+  perfectCatch: false,
+  perfectCook: false,
   done: [] as number[],
   katana: false,
   stowed: [] as number[],
@@ -79,36 +92,51 @@ export function missions(
     panel("<h2>" + title + "</h2>", text, actions);
     document.querySelector("#screen section")!.classList.add("missions");
   }
-  function finish(id: number, foes = 0) {
-    if (obtained(id) || p.active !== id) return;
-    const j = jobs[id],
-      bonus = foes * 5;
-    p.done.push(id);
-    if (id === 2 && p.katana) p.stowed.push(2);
+  function badges(): [string, string, boolean][] {
+    return [
+      ["Первый свиток", "Выполни любое поручение", p.done.length > 0],
+      ["Острый глаз", "Разруби все три узла", obtained(KNOTS)],
+      ["Страж груза", "Защити тележку", obtained(CART)],
+      ["Достойный соперник", "Победи Сэйро", obtained(2)],
+      ["Без осечек", "Поймай пять рыб без промаха", p.perfectCatch],
+      ["Шеф-повар", "Три заказа подряд без ошибки", p.perfectCook],
+      ["Ещё разок", "Заверши повтор поручения", p.repeats > 0],
+      ["Гордость деревни", "Закрой всю доску", jobs.every((_,i) => obtained(i))],
+    ];
+  }
+  function achievements(back: () => void) {
+    const list = badges();
+    show("Достижения · " + list.filter(b => b[2]).length + "/" + list.length,
+      '<span class="medals">' + list.map(([name, hint, earned]) =>
+        '<span class="' + (earned ? "earned" : "") + '"><b>' + (earned ? "★ " : "☆ ") +
+        name + '</b><br>' + hint + '</span>').join("") + '</span>', [["В журнал", back]]);
+  }
+  function finish(id: number, foes = 0, perfect = false) {
+    if (p.active !== id || !jobs[id]) return;
+    const j = jobs[id], replay = obtained(id), before = p.level;
+    const prior = badges();
+    // Two new contracts have fixed totals, regardless of optional kills or retries.
+    const xp = replay ? repeatXP : j.xp + (id < KNOTS ? foes * 5 : 0);
+    if (replay) p.repeats++;
+    else {
+      p.done.push(id);
+      if (id === 2 && p.katana) p.stowed.push(2);
+      if (id === 3) s.ramen += 2;
+    }
+    if (id === CART) p.cartReady = false;
+    if (id === 3 && perfect) p.perfectCook = true;
+    if (id === 4 && perfect) p.perfectCatch = true;
     p.active = -1;
-    if (id === 3) s.ramen += 2;
-    s.xp += j.xp + bonus;
-    const before = p.level;
+    s.xp += xp;
     while (p.level < 15 && s.xp >= (p.level - 5) * 100) p.level++;
     save();
-    show(
-      "Поручение выполнено",
-      j.name +
-        " · " +
-        j.loot +
-        "<br>+" +
-        j.xp +
-        " опыта за задание · +" +
-        bonus +
-        " за победы" +
-        (p.level > before
-          ? "<br>Уровень " + p.level + "! Выбери улучшение и технику."
-          : ""),
-      [
-        ["Персонаж", profile],
-        ["В деревню", close],
-      ],
-    );
+    const unlocked = badges().filter((b,i) => b[2] && !prior[i][2]).map(b => b[0]);
+    show(replay ? "Повтор завершён" : "Поручение выполнено",
+      j.name + " · +" + xp + " опыта" +
+        (!replay && id < KNOTS ? "<br>" + j.loot : "") +
+        (unlocked.length ? "<br><b>★ " + unlocked.join(" · ") + "</b>" : "") +
+        (p.level > before ? "<br>Уровень " + p.level + "! Выбери улучшение и технику." : ""),
+      [["Персонаж", profile], ["В деревню", close]]);
   }
   function profile() {
     const opts: Option[] = [];
@@ -222,11 +250,8 @@ export function missions(
         [
           "Подсечь",
           () => {
-            const a = zone.getBoundingClientRect(),
-              b = float.getBoundingClientRect(),
-              x = b.left + b.width / 2;
-            if (x >= a.left && x <= a.right) {
-              if (count === 4) finish(4);
+            if (caught) {
+              if (count === 4) finish(4, 0, miss === 0);
               else fish(count + 1, miss);
             } else fish(count, miss + 1);
           },
@@ -236,9 +261,16 @@ export function missions(
     );
     const zone = document.querySelector(".pond i")!,
       float = document.querySelector(".pond b")!;
+    let caught = false;
+    const button = document.querySelector("#screen section > button")!;
+    button.addEventListener("click", () => {
+      const a = zone.getBoundingClientRect(), b = float.getBoundingClientRect();
+      const x = b.left + b.width / 2;
+      caught = x >= a.left && x <= a.right;
+    }, { capture: true });
   }
   const ingredients = ["Лапша", "Яйцо", "Нори", "Лук"];
-  function cook(round = 0) {
+  function cook(round = 0, perfect = true) {
     const order = Array.from(
       { length: round + 3 },
       () => ingredients[Math.floor(Math.random() * 4)],
@@ -257,8 +289,8 @@ export function missions(
               return fail();
             picked.push(v);
             if (picked.length < order.length) take();
-            else if (round < 2) cook(round + 1);
-            else finish(3);
+            else if (round < 2) cook(round + 1, perfect);
+            else finish(3, 0, perfect);
           },
         ]),
       );
@@ -270,13 +302,13 @@ export function missions(
     }
     function fail() {
       show("Рамэндзо", "Эту порцию я съем сам. Ещё раз?", [
-        ["Повторить заказ", () => cook(round)],
+        ["Повторить заказ", () => cook(round, false)],
         ["Отойти", close],
       ]);
     }
     show(
       "Рамэндзо · заказ " + (round + 1) + " / 3",
-      "Запомни порядок. После старта у тебя 15 секунд.<br><b>" +
+      "Запомни порядок · 15 секунд. Без ошибок — звезда шефа.<br><b>" +
         order.join(" → ") +
         "</b>",
       [
@@ -291,5 +323,5 @@ export function missions(
       ],
     );
   }
-  return { show, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
+  return { show, achievements, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
 }
