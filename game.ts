@@ -1,3 +1,4 @@
+import { fan, rivalHit, rivalZone } from "./rival";
 import { bosses, buildFighter, configure, matchup } from "./balance";
 import { jobs, missions, newProgress } from "./missions";
 import { drawRival } from "./village";
@@ -236,9 +237,9 @@ function menu() {
     "<small>ДЕРЕВНЯ СКРЫТОЙ ПЛОТИНЫ</small><h1>БОБРУТО</h1><h2>ПУТЬ НИНДЗЯ</h2>",
     rank() +
       (data.won
-        ? "<br>Глава 2 · Путь генина"
+        ? "<br>Глава 1 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.3.2",
+      " · v0.3.3",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -459,7 +460,7 @@ function next() {
     save();
     panel(
       "<h2>Экзамен сдан! Ты генин!</h2>",
-      "Повязка твоя. Грызть её запрещено.<br>Ур. 6 · " +
+      "Повязка твоя! Катана ждёт в рюкзаке. Грызть её запрещено.<br>Ур. 6 · " +
         kills +
         " кукол · " +
         Math.floor(elapsed) +
@@ -645,12 +646,12 @@ function tick(dt: number) {
     stage !== 6
   ) {
     combo = cooldown[0] < -0.5 ? 1 : (combo % 3) + 1;
-    cooldown[0] = 0.36;
+    cooldown[0] = data.katana ? 0.29 : 0.36;
     for (let d of enemies)
-      if (dist(d, player) < (d.boss ? 150 : 115))
+      if (dist(d, player) < (d.boss ? 150 : 115) + (data.katana ? 25 : 0))
         hit(
           d,
-          ((combo === 3 ? 26 : 15) + (progress.wearing(2) ? 8 : 0)) *
+          (data.katana ? (combo === 3 ? 28 : 16) : (combo === 3 ? 26 : 15) + (progress.wearing(2) ? 8 : 0)) *
             (1 + data.str * 0.2),
         );
   }
@@ -742,7 +743,11 @@ function tick(dt: number) {
       if (d.warn <= 0) {
         d.strike = 0.32;
         d.from = { x: d.x, y: d.y };
-        if (d.bow)
+        if (d.type === "rival") {
+          if (d.kind === 2) {
+            for (const v of fan(d)) shots.push({ x: d.x, y: d.y, v, enemy: true });
+          } else if (rivalHit(d, player)) hurt(d.kind === 3 ? 16 : 18);
+        } else if (d.bow)
           shots.push({
             x: d.x,
             y: d.y,
@@ -790,11 +795,13 @@ function radius(d: Doll) {
 function draw() {
   c.drawImage(ground, 0, 0);
   if (stage < 0) {
-    hero(950, 627, 4.75, 0, 0, data.won, false);
+    hero(950, 627, 4.75, 0, 0, data.won, false, false, 0, 0, data.katana);
     return;
   }
   for (let d of enemies)
-    if (d.warn > 0) {
+    if (d.type === "rival" && (d.warn > 0 || d.strike > 0)) {
+      rivalZone(c, d, Math.max(0,d.strike));
+    } else if (d.warn > 0) {
       if (d.bow || d.kind === 2) {
         c.strokeStyle = "#e9232888";
         c.lineWidth = d.bow ? 10 : 110;
@@ -833,12 +840,13 @@ function draw() {
     y,
     turn ? spinDir : dir,
     Math.sin(walk),
-    Math.max(0, cooldown[0] * 3),
+    Math.max(0, cooldown[0] * (data.katana ? 3.7 : 3)),
     data.won,
     power > 0,
     cooldown[1] > 0.5,
     turn,
     elapsed,
+    data.katana,
   );
   c.globalAlpha = 1;
   for (let s of shots) {

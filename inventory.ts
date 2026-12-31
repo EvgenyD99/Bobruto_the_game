@@ -4,12 +4,13 @@ type Loadout = {
   done: number[];
   stowed: number[];
   won: boolean;
+  katana: boolean;
   village: { ramen: number };
 };
 
 // Slot numbers match the original quest rewards. Old saves have nothing stowed.
 export const equipped = (p: Loadout, slot: number) =>
-  p.done.includes(slot) && !p.stowed.includes(slot);
+  !(slot === 2 && p.katana) && p.done.includes(slot) && !p.stowed.includes(slot);
 
 const icons = [
   '<g transform="rotate(42 32 32)"><rect x="27" y="3" width="10" height="58" rx="4" fill="#bb6731"/><path d="M30 7v36" stroke="#ffd484"/><path d="M27 43h10m-10 5h10m-10 5h10"/></g>',
@@ -21,6 +22,7 @@ const icons = [
   '<path fill="#28375c" d="M7 16h50v22H20L6 55l-1-11 5-6H7Z"/><rect x="15" y="18" width="34" height="18" rx="4" fill="#d0dce1"/><path d="M21 30q4-6 10-2t12-2M29 27q-4-7 5-5l1 6" fill="none"/>',
   '<path stroke="#f7c078" d="M31 33L52 4M36 33L61 10"/><path fill="#cf4431" d="M6 28q3 26 26 26t26-26Z"/><ellipse fill="#ffb238" cx="32" cy="28" rx="26" ry="9"/><path stroke="#fff1ce" d="M11 39q21 10 42 0M24 55h16"/><circle fill="#fff5d5" cx="24" cy="24" r="9"/><circle fill="#ff892b" stroke="none" cx="24" cy="24" r="5"/><path stroke="#438958" d="M39 26l4 2m4-4 4 3"/>',
   '<path fill="#5bb7cf" d="M6 32Q24 8 46 27l13-10v30L46 37Q24 56 6 32Z"/><path fill="#ffac64" d="M22 21l8-10 10 11M24 43l9 9 5-10"/><path fill="none" d="M23 23q8 9 0 18M31 29l4 3-4 3m7-6 4 3-4 3"/><circle cx="16" cy="30" r="2"/>',
+  '<g transform="rotate(42 32 32)"><path fill="#d2f9ff" d="M29 43Q38 24 31 2Q43 10 36 43Z"/><path d="M32 40Q38 23 34 12" stroke="#55a5ca" stroke-width="2"/><path fill="#302946" d="M29 44h7v17h-7Z"/><path stroke="#ec6362" d="M30 48l5 3-5 3 5 3"/><rect x="22" y="40" width="21" height="5" rx="2" fill="#ffca57"/></g>',
 ];
 const icon = (i: number) => `<svg aria-hidden="true" viewBox="0 0 64 64" stroke="#251f32" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${icons[i]}</svg>`;
 const slots = [2, 1, 0];
@@ -34,25 +36,26 @@ const effects = [
   "Знак генина. Бобруто носит его с гордостью.",
   "В паузе боевого поручения восстанавливает до 40 здоровья.",
   "Пока хранится в запасе. Кот Моти уже почуял улов.",
+  "Быстрая серия 16, 16, 28. Удар каждые 0,29 с. Дальность +25.",
 ];
 
 export function inventory(p: Loadout, jobs: {name: string; loot: string}[], save: () => void,
   panel: (title: string, body: string, options: [string, () => void][]) => void,
   close: () => void) {
-  const names = ["Палка", "Футболка", "Сумка", ...slots.map(i => jobs[i].loot), "Повязка", "Рамен", "Рыба"];
+  const names = ["Палка", "Футболка", "Сумка", ...slots.map(i => jobs[i].loot), "Повязка", "Рамен", "Рыба", "Катана"];
   const counts = [Number(p.won), p.village.ramen, p.done.includes(4) ? 5 : 0];
-  const owned = (i: number) => i < 3 || (i < 6 ? p.done.includes(slots[i-3]) : counts[i-6] > 0);
-  const worn = (i: number) => i < 6 ? equipped(p, slots[i%3]) === (i >= 3) : i === 6 && p.won;
+  const owned = (i: number) => i === 9 ? p.won : i < 3 || (i < 6 ? p.done.includes(slots[i-3]) : counts[i-6] > 0);
+  const worn = (i: number) => i === 9 ? p.katana : i === 0 && p.katana ? false : i < 6 ? equipped(p, slots[i%3]) === (i >= 3) : i === 6 && p.won;
   function show(i: number) {
     const slot = slots[i%3];
     const hint = i < 6 ? "Задание «" + jobs[slot].name + "»" :
-      ["Сдай выпускной экзамен", "Помоги Моти или повару", "Задание «Рыбалка по-бобриному»"][i-6];
-    const info = !owned(i) ? hint : worn(i) ? "Надето" : i < 6 ? "В рюкзаке" : "В запасе × " + counts[i-6];
+      ["Сдай выпускной экзамен", "Помоги Моти или повару", "Задание «Рыбалка по-бобриному»", "Сдай выпускной экзамен"][i-6];
+    const info = !owned(i) ? hint : worn(i) ? "Надето" : i < 6 || i === 9 ? "В рюкзаке" : "В запасе × " + counts[i-6];
     const action = i >= 3 && worn(i) ? "Снять" : i%3 === 0 ? "Взять" : "Надеть";
     const grid = names.map((name,j) => `
       <button aria-label="${name}" aria-pressed="${i===j}" class="${owned(j) ? "" : "locked"}">
-      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 ? "×"+counts[j-6] : ""}</b></button>`).join("");
-    const rarity = ["Обычное","Обычное","Обычное","Редкое","Необычное","Необычное","Знак деревни","Еда","Улов"][i];
+      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 && j <= 8 ? "×"+counts[j-6] : ""}</b></button>`).join("");
+    const rarity = ["Обычное","Обычное","Обычное","Редкое","Необычное","Необычное","Знак деревни","Еда","Улов","Редкое"][i];
     panel('<h2>Инвентарь</h2>', "", [["Закрыть", close]]);
     const root = document.querySelector<HTMLElement>("#screen section")!;
     root.className = "pack";
@@ -63,17 +66,19 @@ export function inventory(p: Loadout, jobs: {name: string; loot: string}[], save
     root.querySelectorAll<HTMLButtonElement>(".slots button").forEach((btn,j) => {
       btn.onclick = () => show(j);
     });
-    if (i < 6 && owned(i) && (i >= 3 || !worn(i))) {
+    if ((i < 6 || i === 9) && owned(i) && (i >= 3 || !worn(i))) {
       const btn = document.createElement("button");
       btn.textContent = action;
       btn.onclick = () => {
-        if (equipped(p, slot)) p.stowed.push(slot);
-        else p.stowed = p.stowed.filter(k => k !== slot);
+        const selectReward = i >= 3 && i < 6 && !worn(i);
+        if (slot === 2) p.katana = i === 9 && !p.katana;
+        p.stowed = p.stowed.filter(k => k !== slot);
+        if (!selectReward && p.done.includes(slot)) p.stowed.push(slot);
         save();
         show(i);
       };
       root.querySelector(".details")!.append(btn);
     }
   }
-  show(equipped(p, 2) ? 3 : 0);
+  show(p.katana ? 9 : equipped(p, 2) ? 3 : 0);
 }

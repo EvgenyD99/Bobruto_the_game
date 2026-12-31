@@ -5,8 +5,8 @@ export const bosses = {
 const opponents = [
   "Страж академии", "Сэйро", "Манекен ближнего боя", "Манекен-стрелок",
 ];
-const gear = ["Подсумок", "Жилет", "Дубинка"];
-const choice = { foe: 0, level: 5, phase: 0, group: 0, gear: [false, false, false] };
+const gear = ["Подсумок", "Жилет", "Дубинка", "Катана"];
+const choice = { foe: 0, level: 5, phase: 0, group: 0, gear: [false, false, false, false] };
 
 // Reproducible builds with one upgrade per earned level except graduation.
 export function buildFighter() {
@@ -18,7 +18,8 @@ export function buildFighter() {
     won: level >= 6, awake: level >= 6, tail: level >= 4,
     skills: [0, 2, 4, 1, 3, 5].slice(0, Math.max(0, level - 6)),
     stowed: [],
-    done: gear.map((_, i) => i).filter(i => choice.gear[i]),
+    katana: choice.gear[3],
+    done: gear.slice(0,3).map((_, i) => i).filter(i => choice.gear[i]),
     active: choice.foe === 1 ? 2 : 1,
   };
 }
@@ -55,7 +56,14 @@ export function configure(root: HTMLElement) {
     (i < 5 ? "Ученик" : "Генин") + " · " + (i + 1)), choice.level - 1, i => choice.level = i + 1);
   form.querySelectorAll("input").forEach((input, i) => {
     input.checked = choice.gear[i];
-    input.onchange = () => { choice.gear[i] = input.checked; refresh(); };
+    input.onchange = () => {
+      choice.gear[i] = input.checked;
+      if (i >= 2 && input.checked) {
+        const other = i === 2 ? 3 : 2;
+        form.querySelectorAll("input")[other].checked = choice.gear[other] = false;
+      }
+      refresh();
+    };
   });
   function refresh() {
     const f = matchup(), hero = buildFighter();

@@ -23,7 +23,7 @@ export const jobs = [
     rank: "C",
     place: "Сэйро",
     story:
-      "Сэйро вызывает тебя на поединок. Уклоняйся от наскоков и кругового удара. Во второй фазе он ускорится.",
+      "Сэйро вызывает тебя на поединок. Заходи за спину, уходи с линий креста и ищи просвет в кольце. Во второй фазе он ускорится.",
     loot: "Боевая дубинка",
     xp: 120,
   },
@@ -49,6 +49,7 @@ export const jobs = [
 export const newProgress = () => ({
   active: -1,
   done: [] as number[],
+  katana: false,
   stowed: [] as number[],
   skills: [] as number[],
   boosts: 0,
@@ -83,6 +84,7 @@ export function missions(
     const j = jobs[id],
       bonus = foes * 5;
     p.done.push(id);
+    if (id === 2 && p.katana) p.stowed.push(2);
     p.active = -1;
     if (id === 3) s.ramen += 2;
     s.xp += j.xp + bonus;

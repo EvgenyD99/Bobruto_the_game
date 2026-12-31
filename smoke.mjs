@@ -205,9 +205,12 @@ try {
     } else await page.keyboard.press("b");
     const detail = page.locator(".details");
     await detail.waitFor();
-    assert.equal(await page.locator(".slots button").count(), 9);
+    assert.equal(await page.locator(".slots button").count(), 10);
     assert.equal(await page.locator(".slots").evaluate(el => getComputedStyle(el).display), "grid");
     assert.match(await detail.innerText(), /Боевая дубинка/);
+    await choose("Катана");
+    await choose("Взять");
+    assert.match(await detail.innerText(), /Надето/);
     await choose("Ореховый жилет");
     await choose("Снять");
     await choose("Закрыть");
@@ -215,6 +218,9 @@ try {
     assert.match(await page.locator("#screen").innerText(), /Здоровье 100/);
     await page.reload();
     await choose("Инвентарь");
+    assert.match(await detail.innerText(), /Катана/);
+    await choose("Боевая дубинка");
+    await choose("Взять");
     await choose("Ореховый жилет");
     await choose("Надеть");
     await choose("Закрыть");

@@ -96,6 +96,7 @@ export function hero(
   throwing = false,
   turn = 0,
   clock = 0,
+  katana = false,
 ) {
   c.save();
   c.translate(x, y);
@@ -150,6 +151,32 @@ export function hero(
     return;
   }
   sprite(i, 0.326);
+  if (katana) {
+    // Anchor the guard just beyond the paw in each atlas pose.
+    const [gx,gy,angle] = [
+      [32,-46,-.84],[41,-42,-.75],[38,-46,-.77],
+      [-23,-85,-.83],[36,-46,-.36],[-27,-53,-1.02],
+    ][i];
+    c.save();
+    c.translate(gx,gy);
+    c.rotate(angle);
+    c.shadowBlur = 0;
+    c.beginPath();
+    c.moveTo(0,-4);
+    c.quadraticCurveTo(35,-3,66,-12);
+    c.quadraticCurveTo(62,-1,42,1);
+    c.lineTo(0,5);
+    c.closePath();
+    fill("#80b6d2",2);
+    c.beginPath();
+    c.moveTo(0,1);
+    c.quadraticCurveTo(35,0,62,-9);
+    c.lineTo(56,-4);
+    c.quadraticCurveTo(27,3,0,4);
+    fill("#f5ffff",0);
+    box(-3,-10,6,20,"#ffc34f",2,1.8);
+    c.restore();
+  }
   if (genin) {
     const [a, b, angle] = [
       [3, -86, 0.13],

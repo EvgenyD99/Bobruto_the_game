@@ -10,7 +10,7 @@
 .pack h2 { text-align:left; font:bold 5.3cqh Georgia,serif; color:#ffe09f; margin:0 }
 .pack button { margin:0; font-size:3.2cqh }
 .pack > button { justify-self:end; padding:1.6cqh 3cqh; background:#344e62; border-color:#ffe3a3; color:white; box-shadow:none }
-.slots { display:grid; grid-template-columns:repeat(3,1fr); gap:1.4cqh }
+.slots { display:grid; grid-template-columns:repeat(4,1fr); gap:1.4cqh }
 .slots button {
   position:relative; min-width:0; height:18cqh; padding:.6cqh; color:#fff4cd;
   border:.45cqh solid #729093; background:radial-gradient(#477084,#1a3148);
@@ -34,3 +34,7 @@
 .details em { color:#166059; font-style:normal }
 .details button { padding:1.5cqh 5cqh }
 body:has(.pack) #expand { display:none }
+
+.slots button:last-child { grid-column: span 3; background:linear-gradient(115deg,#36305c,#255378); }
+.slots button:last-child svg { float:left; width:38%; height:100% }
+.slots button:last-child span { height:100%; font-size:3.5cqh }

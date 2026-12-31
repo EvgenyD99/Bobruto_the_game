@@ -39,7 +39,7 @@ export function village(
   panel: (title: string, body: string, options: Option[]) => void,
   menu: () => void,
   exam: () => void,
-  player: { active: number; done: number[]; level: number },
+  player: { active: number; done: number[]; level: number; katana: boolean },
   progress: ReturnType<typeof missions>,
   fight: () => void,
   lab?: () => void,
@@ -763,7 +763,7 @@ export function village(
           y(s) - 3,
           s.room ? 90 : 64,
         );
-      hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, true, false);
+      hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, true, false, false, 0, 0, player.katana);
     }
     const list = spots();
     if (s.room) drawPlayer();
