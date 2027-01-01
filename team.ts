@@ -245,6 +245,6 @@ export class Squad {
     const ked=cmd==="Разбери"||cmd==="Закрой";
     box(974,103,284,88,cmd?"#142a42ed":"#172137bf",24);
     ally(ked||this.working?2:3,1016,181,70);
-    label(cmd?"E · "+cmd:this.working?"Кедрик":this.rest>0?"Сэйро "+Math.ceil(this.rest):"Жди сигнал",1147,148,23,cmd?"#ffdc75":"#c3d2db");
+    label(cmd?"E · "+cmd:this.working?"Кедрик":this.rest>0?"Сэйро "+Math.ceil(this.rest)+" с":"Нет команды",1147,148,23,cmd?"#ffdc75":"#c3d2db");
   }
 }

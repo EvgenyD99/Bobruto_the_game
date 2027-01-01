@@ -1,13 +1,17 @@
+import { beep, enableEffects, soundButton } from "./effects";
+import { guardianWarning, ramHit, volley } from "./guardian";
+import { profile } from "./profile";
+import { blocked, interruptions } from "./interruptions";
 import { Exam } from "./exam";
 import { Squad, teamReady } from "./team";
 import { SIGNAL, NIGHT } from "./missions";
-import { asleep, beastTick, beastXP, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, noLoot, type Item, type Loot } from "./forest";
+import { asleep, beastTick, beastXP, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, type Item, type Loot } from "./forest";
 import { ropes, thief, cart, chaseTime, drawRopes, drawThief, drawCart } from "./contracts";
 import { fan, rivalHit, rivalZone } from "./rival";
 import { bosses, buildFighter, configure, matchup } from "./balance";
-import { CART, KNOTS, jobs, missions, newProgress } from "./missions";
+import { CART, KNOTS, jobs, missions } from "./missions";
 import { drawRival } from "./village";
-import { initial, village, villageReady } from "./village";
+import { village, villageReady } from "./village";
 import { streetLayer } from "./street";
 import Phaser from "phaser";
 import {
@@ -25,29 +29,9 @@ import {
 } from "./art";
 const screen = document.querySelector<HTMLElement>("#screen")!;
 const main = document.querySelector("main")!;
-const saveKey = "bobruto-v1";
 const entry = location.hash;
 const tour = entry === "#tour" || entry === "#balance";
-let data = {
-  ...newProgress(),
-  level: 1,
-  str: 0,
-  mana: 0,
-  speed: 0,
-  hp: 0,
-  tail: false,
-  awake: false,
-  won: false,
-  village: { ...initial },
-  bossRetry: null as { kills: number; elapsed: number } | null,
-};
-try {
-  Object.assign(data, JSON.parse(localStorage.getItem(saveKey) || "{}"));
-} catch {}
-data.village = { ...initial, ...data.village };
-// Profiles from before v0.4.0 have neither resources nor a bestiary.
-data.loot = { ...noLoot(), ...data.loot };
-data.bestiary = { log: 0, bird: 0, ...data.bestiary };
+const {data,save} = profile(tour, () => conflict());
 if (tour) {
   Object.assign(data, {
     won: true,
@@ -69,14 +53,6 @@ if (tour) {
 window.addEventListener("hashchange", () => {
   if (location.hash !== entry && (tour || ["#tour", "#balance"].includes(location.hash))) location.reload();
 });
-function save() {
-  if (tour) return;
-  try {
-    localStorage.setItem(saveKey, JSON.stringify(data));
-  } catch {
-    notice = "Сохранение недоступно";
-  }
-}
 type Point = { x: number; y: number };
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 function unit(x: number, y: number) {
@@ -222,20 +198,9 @@ let cooldown = [0, 0, 0, 0, 0],
 const turnDuration = 0.48;
 const maxHP = () => progress.maxHP(),
   maxMP = () => progress.maxMP();
-let sound: AudioContext;
-function beep(f: number) {
-  if (!sound) return;
-  let o = sound.createOscillator(),
-    g = sound.createGain();
-  o.frequency.value = f;
-  o.frequency.exponentialRampToValueAtTime(f * 0.45, sound.currentTime + 0.12);
-  g.gain.value = 0.07;
-  g.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + 0.15);
-  o.connect(g).connect(sound.destination);
-  o.start();
-  o.stop(sound.currentTime + 0.16);
-}
+let dashPressed = false;
 function clear() {
+  dashPressed = false;
   keys.clear();
   joystick = -1;
   stick = { x: 0, y: 0 };
@@ -256,12 +221,13 @@ function panel(
     b.textContent = name;
     screen.firstChild!.appendChild(b);
     b.onclick = () => {
-      sound ??= new AudioContext();
-      sound.resume();
+      enableEffects();
       screen.replaceChildren();
       fn();
     };
   }
+  if (intro || options.some(([name])=>name==="Продолжить"))
+    soundButton(screen.firstElementChild!, !tour);
 }
 const rank = () => (data.chunin ? "Тюнин" : data.won ? "Генин" : "Ученик") + "  •  Ур. " + data.level;
 const expand = document.querySelector<HTMLButtonElement>("#expand")!;
@@ -322,9 +288,29 @@ function visit() {
   town.enter();
 }
 window.addEventListener("pagehide", () => {
-  if (stage === -2) town.checkpoint();
+  if (stage === -2) town.flush();
 });
+let practice = false;
+function training(done = false) {
+  stage = -1;
+  panel("<h2>" + (done ? "Получилось!" : "Тренировка") + "</h2>",
+    "Выбери один приём. Тренировка не изменит ход экзамена.", [
+      ...["Удар", "Сюрикен", "Рывок"].map((name, i): [string, () => void] =>
+        [name, () => { practice = true; start(i); }]),
+      ["В меню", menu],
+    ]);
+}
+function resumeAcademy() {
+  const a = data.academy;
+  kills = a.kills;
+  elapsed = a.seconds;
+  start(a.stage, a.pack, true);
+  if (a.perk) choosePerk();
+}
 function menu() {
+  practice = false;
+  const a = data.academy;
+  const point = a.perk ? "Улучшение" : a.stage === 6 ? "Хвост" : "Волна " + (a.stage - 2) + " · " + (a.pack + 1) + "/4";
   squad = undefined;
   exam = undefined;
   stage = -1;
@@ -334,22 +320,26 @@ function menu() {
       (data.won
         ? data.chunin ? "<br>Глава 1 завершена" : "<br>Глава 1 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.6.0",
+      " · v0.6.4",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
-        data.bossRetry ? "Реванш со Стражем" : "Начать экзамен  ▶",
+        data.bossRetry ? "Реванш со Стражем" : a.stage ? "Продолжить · " + point : "Начать экзамен  ▶",
         () => {
           if (navigator.maxTouchPoints && document.fullscreenEnabled)
             void fullscreen(false);
           if (data.bossRetry) retryBoss();
+          else if (a.stage) resumeAcademy();
           else start(0);
         },
       ],
       ["Инвентарь", () => progress.bag(menu)],
       ["?", help],
-      ...(data.bossRetry
-        ? [["Начать экзамен заново", () => start(0)] as [string, () => void]]
+      ["Тренировка", () => training()],
+      ...(data.bossRetry || a.stage
+        ? [["Начать экзамен заново", () => panel("<h2>С начала?</h2>",
+            "Вернёшься к первой кукле. Уровень и умения останутся.",
+            [["Начать заново", () => start(0)], ["Назад", menu]])] as [string, () => void]]
         : []),
     ],
     true,
@@ -390,7 +380,7 @@ function trial() {
   if (f.second) {
     enemies[0].hp /= 2;
     if (squad) squad.phase2 = true;
-    if (exam) exam.phase2 = true;
+    if (exam) exam.startSecondPhase(false);
   }
   if (navigator.maxTouchPoints && document.fullscreenEnabled && !document.fullscreenElement)
     void fullscreen(false);
@@ -412,7 +402,7 @@ function trialReport(title: string, paused = false) {
 function ramen(): [string, () => void][] {
   if (!data.village.ramen || hp >= maxHP()) return [];
   return [[
-    "Рамен +40",
+    data.village.ramen===1 ? "Последний рамен +40 · повторы без еды" : "Рамен +40",
     () => {
       hp = Math.min(maxHP(), hp + 40);
       data.village.ramen--;
@@ -424,7 +414,7 @@ function pause() {
   if (beforeTrial && !screen.childElementCount) return trialReport("Пауза", true);
   if (stage === -2 && !screen.childElementCount) return town.pause();
   if (exam && !screen.childElementCount)
-    return progress.show("Право вести", "Зачёты сохранятся. После выхода текущий этап начнётся заново.",
+    return progress.show("Право вести", "После выхода повторишь только текущий этап.",
       [["Продолжить", () => {}], ...(!exam.trail ? ramen() : []), ["В деревню", visit]]);
   if (stage === 8 && !screen.childElementCount) {
     const food = data.active !== 0 ? ramen() : [];
@@ -445,9 +435,10 @@ function pause() {
   if (stage >= 0 && !screen.childElementCount)
     panel(
       "<h2>Перерыв на рамен</h2>",
-      data.bossRetry
-        ? "Реванш доступен в меню. Бой начнётся заново."
-        : "Уровень и умения сохранены. Выход завершит попытку.",
+      practice ? "Тренировку можно повторить в меню." :
+      data.bossRetry ? "Реванш доступен в меню. Бой начнётся заново." :
+      data.academy.stage ? "После выхода повторишь только эту группу." :
+      "После выхода упражнения начнутся заново.",
       [
         ["Продолжить", () => {}],
         ["В меню", menu],
@@ -464,7 +455,11 @@ const tasks = [
   "Ударь хвостом рядом с куклой · Q",
   "Деревянный страж",
 ];
-function start(n: number, round = 0) {
+function checkpointAcademy(perk = false) {
+  data.academy = { stage, pack, kills, seconds: Math.floor(elapsed), perk };
+  save();
+}
+function start(n: number, round = 0, restoring = false) {
   squad = undefined;
   exam = undefined;
   pack = round;
@@ -474,13 +469,24 @@ function start(n: number, round = 0) {
   timer = 0;
   notice = "";
   if (n === 0) {
-    if (data.bossRetry) {
+    if (!practice && (data.bossRetry || data.academy.stage)) {
+      data.academy.stage = 0;
       data.bossRetry = null;
       save();
     }
     elapsed = kills = 0;
   }
-  if (n === 0 || n === examStage || n === bossStage || n === forestStage || (n === 8 && !round)) {
+  if (!restoring && !beforeTrial && n >= 3 && n <= bossStage) {
+    if (n === bossStage) {
+      data.academy.stage = 0;
+      data.bossRetry = { kills, elapsed };
+      save();
+    } else {
+      if (n === 6) data.tail = true;
+      checkpointAcademy();
+    }
+  }
+  if (restoring || practice || n === 0 || n === examStage || n === bossStage || n === forestStage || (n === 8 && !round)) {
     hp = maxHP();
     chakra = maxMP();
     walk = rage = power = inv = spin = combo = 0;
@@ -500,6 +506,7 @@ function start(n: number, round = 0) {
   }
   if (n === forestStage) {
     elapsed = kills = 0;
+    glade = 0;
     glades = Array.from({ length: gladeCount }, (_, i) => ({
       foes: gladePlan(i).foes.map(([type, x, y]) => new Doll(x, y, type, foeHP[type])),
       items: makeItems(i),
@@ -564,11 +571,7 @@ function start(n: number, round = 0) {
   else if (n === bossStage) {
     enemies.push(new Doll(900, 400, "boss", bosses.boss.hp));
   } else {
-    if (n === 6) {
-      data.tail = true;
-      save();
-      chakra = maxMP();
-    }
+    if (n === 6) chakra = maxMP();
     const types = ["", "", "", "mmm", "bbb", "mmbbm", "ddd"][n];
     Array.from(types).forEach((t, i) =>
       enemies.push(
@@ -636,12 +639,13 @@ function exploreForest(v: Point) {
   }
   return false;
 }
-function lostMission() {
+function lostMission(tip = "") {
   progress.show(
     jobs[data.active].name,
-    squad ? squad.heading + " · Начни этот этап заново. Предыдущие этапы сохранены." :
+    squad ? squad.heading + " · Начни этот этап заново. Предыдущие этапы зачтены." :
     chasing() ? "Вор скрылся! Перехвати его рывком на повороте." :
     delivery() ? (cargo <= 0 ? "Тележка разбита!" : "Бобруто устал!") + " Повтори оборону без погони." :
+    data.active === 2 && tip ? tip :
     data.active === 0
       ? "Время вышло! Попаданий " + kills + " из 9."
       : "Испытание не пройдено. Можно попробовать снова.",
@@ -652,6 +656,7 @@ function lostMission() {
   );
 }
 function next() {
+  if (practice) return training(true);
   if (beforeTrial) return trialReport("Победа");
   if (stage === 8) {
     if (((data.active === 0 || data.active === 1) && pack < 2) || (delivery() && pack === 0)) {
@@ -660,7 +665,7 @@ function next() {
       return;
     }
     visit();
-    progress.finish(data.active, kills);
+    progress.finish(data.active);
     return;
   }
   beep(840);
@@ -676,7 +681,7 @@ function next() {
     save();
     panel(
       data.chunin ? "<h2>Академия пройдена повторно</h2>" : "<h2>Экзамен сдан! Ты генин!</h2>",
-      (data.chunin ? rank() + " · " : "Повязка твоя! Катана ждёт в рюкзаке. Грызть её запрещено.<br>Ур. 6 · ") +
+      (data.chunin ? rank() + " · " : "Катана в рюкзаке. Не грызть!<br>Дальше — стать тюнином. В деревне открой журнал и выбери «Экзамен на тюнина».<br>Ур. " + data.level + " · ") +
         kills +
         " кукол · " +
         Math.floor(elapsed) +
@@ -689,29 +694,32 @@ function next() {
     return;
   }
   if (stage >= 3 && data.level < stage - 1) {
-    const perks = [
-      ["str", "Сила +20%"],
-      ["mana", "Чакра +25"],
-      ["speed", "Скорость +15%"],
-      ["hp", "Здоровье +25"],
-    ] as const;
-    panel(
-      "<h2>Уровень " + (data.level + 1) + "</h2>",
-      "Выбери одно постоянное улучшение",
-      Phaser.Utils.Array.Shuffle([...perks])
-        .slice(0, 3)
-        .map(([k, name]) => [
-          name,
-          () => {
-            data[k]++;
-            data.level++;
-            hp = maxHP();
-            save();
-            start(stage + 1);
-          },
-        ]),
-    );
+    checkpointAcademy(true);
+    choosePerk();
   } else start(stage + 1);
+}
+function choosePerk() {
+  const perks = [
+    ["str", "Сила +20%"],
+    ["mana", "Чакра +25"],
+    ["speed", "Скорость +15%"],
+    ["hp", "Здоровье +25"],
+  ] as const;
+  panel(
+    "<h2>Уровень " + (data.level + 1) + "</h2>",
+    "Выбери одно постоянное улучшение",
+    Phaser.Utils.Array.Shuffle([...perks])
+      .slice(0, 3)
+      .map(([k, name]) => [
+        name,
+        () => {
+          data[k]++;
+          data.level++;
+          hp = maxHP();
+          start(stage + 1);
+        },
+      ]),
+  );
 }
 const acts = ["KeyJ", "KeyK", "Space", "KeyQ", "KeyR"];
 const buttons = [
@@ -735,7 +743,7 @@ function drag(e: PointerEvent) {
 }
 main.oncontextmenu = (e) => e.preventDefault();
 main.onpointerdown = (e) => {
-  if (screen.childElementCount) return;
+  if (blocked() || screen.childElementCount) return;
   let p = pos(e);
   if (stage === -2 && town.pointer(p.x, p.y)) return;
   if (p.y < 101 && p.x > 1160) return pause();
@@ -743,7 +751,10 @@ main.onpointerdown = (e) => {
   if (squad?.buttonHit(p)) return signal();
   main.setPointerCapture(e.pointerId);
   const idx = buttons.findIndex(([x, y, r]) => dist(p, { x, y }) < r + 9);
-  if (stage !== -2 && idx >= 0) pointers.set(e.pointerId, acts[idx]);
+  if (stage !== -2 && idx >= 0) {
+    if (idx === 2) dashPressed = true;
+    pointers.set(e.pointerId, acts[idx]);
+  }
   else if (p.x < 370 && p.y > 375 && e.pointerType !== "mouse") {
     joystick = e.pointerId;
     drag(e);
@@ -759,6 +770,9 @@ main.onpointerup = main.onpointercancel = (e) => {
   }
 };
 window.onkeydown = (e) => {
+  if (blocked() || e.target instanceof HTMLButtonElement && e.target.closest("#storage")) return;
+  if (e.code === "KeyR" && !e.repeat && screen.querySelector("#awaken"))
+    return screen.querySelector<HTMLButtonElement>("#awaken")!.click();
   if (stage === -2 && !screen.childElementCount) {
     keys.add(e.code);
     if (!e.repeat) town.key(e.code);
@@ -766,14 +780,18 @@ window.onkeydown = (e) => {
     return;
   }
   if ((squad || exam) && e.code === "KeyE" && !screen.childElementCount && !e.repeat) return signal();
+  if (e.code === "Space" && !e.repeat && !screen.childElementCount) dashPressed = true;
   if (e.code === "Escape") pause();
   else if (!screen.childElementCount) keys.add(e.code);
 };
 window.onkeyup = (e) => keys.delete(e.code);
-window.onblur = pause;
+const conflict = interruptions(clear, () =>
+  stage >= 0 && !screen.childElementCount ||
+  stage === -2 && (!screen.childElementCount || !!screen.querySelector(".timer,.pond"))
+);
 const held = (s: string) =>
   keys.has(s) || Array.from(pointers.values()).includes(s);
-function hurt(n: number) {
+function hurt(n: number, tip = "") {
   if (inv > 0) return;
   if (squad?.shield) { squad.shield = false; inv = .72; beep(540); return; }
   hp -= n;
@@ -785,7 +803,7 @@ function hurt(n: number) {
     if (beforeTrial) return trialReport("Поражение");
     if (exam) return progress.show("Ещё попытка", "Ивао · Зачёты на месте. Попробуем ещё раз?",
       [["Повторить", () => start(examStage)], ["В деревню", visit]]);
-    if (stage === 8) return lostMission();
+    if (stage === 8) return lostMission(tip);
     if (stage === forestStage)
       return progress.show("Лес победил", "Бобруто проснулся на опушке. Собранное осталось в рюкзаке.", [
         ["Ещё раз", () => start(forestStage)],
@@ -799,18 +817,18 @@ function hurt(n: number) {
     panel(
       "<h2>Бобруто вырубился</h2>",
       (atBoss
-        ? "Волны пройдены. Остался только Страж!<br>"
-        : "Куклы требуют пересдачи. ") +
+        ? "Остался только Страж! " + tip + "<br>"
+        : "Начни с этой же группы. ") +
         rank() +
         "<br>Побеждено кукол: " +
         kills +
         " · " +
         Math.floor(elapsed) +
-        " с<br>Уровень и способности сохранены.",
+        " с<br>Уровень и способности остаются у героя.",
       [
         atBoss
           ? ["Реванш со Стражем", retryBoss]
-          : ["Повторить", () => start(0)],
+          : ["Повторить группу", resumeAcademy],
         ["Меню", menu],
       ],
     );
@@ -819,8 +837,7 @@ function hurt(n: number) {
 function hit(d: Doll, n: number) {
   if (squad?.first && squad.needCall && d.type==="dummy") return;
   d.hp -= n * (power > 0 ? 2 : 1);
-  // Keep the mentor present until the pending attack and practice signal finish.
-  if (exam?.duel && !exam.phase2) d.hp = Math.max(bosses.ivao.hp/2,d.hp);
+  if (exam?.duel) d.hp = Math.max(exam.healthFloor,d.hp);
   d.hit = 0.11;
   rage = Math.min(100, rage + 4);
   beep(310);
@@ -829,6 +846,12 @@ function hit(d: Doll, n: number) {
 function forestTarget(v: Point): Point {
   const seen = enemies.filter((d) => !asleep(d)).sort((a, b) => dist(a, player) - dist(b, player));
   return seen[0] ?? { x: player.x + (v.x || (v.y ? 0.01 * dir : dir)), y: player.y + v.y };
+}
+const dashWindow = () => shots.some(s => s.enemy && dist(s, player) < 275);
+function awaken() {
+  power = 9;
+  rage = 0;
+  beep(150);
 }
 function tick(dt: number) {
   if (exam?.lesson) return;
@@ -854,13 +877,15 @@ function tick(dt: number) {
     dist(player, a) < dist(player, b) ? a : b, knots() ? ropes[cut] : enemies[0] ?? {x:player.x+dir,y:player.y});
   let aim = unit(target.x - player.x, target.y - player.y);
   dir = aim.x < 0 ? -1 : 1;
-  if (held("Space") && cooldown[2] <= 0) {
+  const dashNow = dashPressed || held("Space");
+  dashPressed = false;
+  if (dashNow && cooldown[2] <= 0) {
     velocity = v.x || v.y ? v : chasing() ? aim : { x: -dir, y: 0 };
     dash = 0.18;
     inv = progress.skill(0) ? 0.66 : 0.36;
     cooldown[2] = progress.skill(1) ? 0.85 : 1.25;
     beep(550);
-    if (stage === 2 && shots.some((s) => dist(s, player) < 275)) {
+    if (stage === 2 && dashWindow()) {
       next();
       return;
     }
@@ -952,16 +977,15 @@ function tick(dt: number) {
     held("KeyR") &&
     power <= 0
   ) {
-    power = 9;
-    rage = 0;
-    beep(150);
+    awaken();
   }
   for (let s of shots) {
     let speed = s.enemy ? 255 : 690;
     s.x += s.v.x * speed * dt;
     s.y += s.v.y * speed * dt;
     if (s.enemy && dist(s, player) < 30) {
-      if (stage !== 2) hurt(8);
+      if (stage !== 2) hurt(8, stage === bossStage ? "Волна снарядов · ищи просвет между лучами."
+        : "Веер Сэйро · уйди с пунктирных линий.");
       s.x = -999;
     }
     if (!s.enemy)
@@ -1027,9 +1051,16 @@ function tick(dt: number) {
     if (fast && stage === bossStage && !data.awake) {
       data.awake = true;
       rage = 100;
-      timer = 5;
-      notice = "Один хвост! Нажми R или «Зверь»";
       save();
+      if (!beforeTrial) {
+        panel("<h2>Один хвост!</h2>",
+          "Бой на паузе. Оранжевая полоска полна!<br>Нажми «Зверь» или R. Урон удвоится на 9 секунд.",
+          [["Зверь", awaken], ["Продолжить без силы", () => {}]]);
+        const button = screen.querySelector("button")!;
+        button.id = "awaken";
+        button.focus();
+        return;
+      }
     }
     if (d.warn > 0) {
       d.warn -= dt;
@@ -1045,7 +1076,10 @@ function tick(dt: number) {
         } else if (d.type === "rival") {
           if (d.kind === 2) {
             for (const v of fan(d)) shots.push({ x: d.x, y: d.y, v, enemy: true });
-          } else if (rivalHit(d, player)) hurt(d.kind === 3 ? 16 : 18);
+          } else if (rivalHit(d, player)) hurt(d.kind === 3 ? 16 : 18,
+            d.kind === 3 ? "Крест Сэйро · отскочи по диагонали."
+            : d.kind === 1 ? "Взмах Сэйро · уйди за его спину."
+            : "Кольцо Сэйро · в центре безопасно.");
         } else if (d.bow)
           shots.push({
             x: d.x,
@@ -1054,24 +1088,14 @@ function tick(dt: number) {
             enemy: true,
           });
         else if (d.kind === 2) {
-          const n = Math.ceil(dist(d, d.target) / 15);
-          for (let i = 0; i < n; i++) {
-            move(d, unit(d.target.x - d.x, d.target.y - d.y), 15);
-            if (dist(player, d) < 64) hurt(16);
-          }
+          const connects = ramHit(d, d.target, player);
+          d.x = d.target.x;
+          d.y = d.target.y;
+          if (connects) hurt(16, "Таран · сделай рывок вбок.");
         } else if (d.kind === 3) {
-          for (let i = 0; i < 16; i++)
-            shots.push({
-              x: d.x,
-              y: d.y,
-              v: {
-                x: Math.cos((i * Math.PI) / 8),
-                y: Math.sin((i * Math.PI) / 8),
-              },
-              enemy: true,
-            });
+          for (const v of volley) shots.push({x:d.x, y:d.y, v, enemy:true});
         } else if (dist(player, d.kind === 1 ? d : d.target) < radius(d))
-          hurt(d.boss ? 18 : 10);
+          hurt(d.boss ? 18 : 10, "Удар по площади · выйди из красного круга.");
         d.wait = d.bow ? 1.8 : fast ? 0.55 : 1.1;
         if (hp <= 0) return;
       }
@@ -1089,7 +1113,7 @@ function tick(dt: number) {
   }
 }
 function radius(d: Doll) {
-  return d.boss ? [105, 190, 64, 180][d.kind] : 75;
+  return d.boss ? (d.kind === 1 ? 190 : 105) : 75;
 }
 function draw() {
   c.drawImage(ground, 0, 0);
@@ -1108,9 +1132,10 @@ function draw() {
     else if (d.type === "rival" && (d.warn > 0 || d.strike > 0)) {
       rivalZone(c, d, Math.max(0,d.strike));
     } else if (d.warn > 0) {
-      if (d.bow || d.kind === 2) {
+      if (d.type === "boss" && d.kind >= 2) guardianWarning(c, d);
+      else if (d.bow) {
         c.strokeStyle = "#e9232888";
-        c.lineWidth = d.bow ? 10 : 110;
+        c.lineWidth = 10;
         c.beginPath();
         c.moveTo(d.x, d.y);
         c.lineTo(d.target.x, d.target.y);
@@ -1168,18 +1193,23 @@ function draw() {
     dot(s.x, s.y - 25, 12, 12, s.enemy ? "#ff3e13" : "#12435b", 2);
     label("✦", s.x, s.y - 25, 23);
   }
+  exam?.drawCover(player);
   c.shadowColor = "#241629";
   c.shadowBlur = 5;
   label(rank(), 179, 34, 21);
   [hp / maxHP(), chakra / maxMP(), rage / 100].forEach((value, i) => {
-    box(36, 49 + i * 21, 302, 19, "#fff", 9, 3);
+    box(157, 49 + i * 21, 181, 19, "#fff", 9, 3);
     box(
-      38,
+      159,
       51 + i * 21,
-      298 * Math.max(value, 0),
+      177 * Math.max(value, 0),
       15,
       ["#f54e39", "#41dcff", "#ffac2d"][i],
     );
+  });
+  ["ОЗ " + Math.max(0,Math.ceil(hp)), "Чакра " + Math.floor(chakra), "Ярость " + Math.floor(rage) + "%"].forEach((text,i)=>{
+    box(36,49+i*21,124,19,"#132637df",4);
+    label(text,98,59+i*21,18);
   });
   c.shadowBlur = 0;
   box(399, 19, 686, 57, "#112033a6", 25);
@@ -1191,7 +1221,7 @@ function draw() {
       chasing() ? "Догони вора · Рывок · " + Math.max(0, Math.ceil(chaseTime-elapsed)) + " с" :
       delivery() ? "Груз " + cargo + "% · Волна " + (pack+1) + "/2" :
       data.active === 0
-        ? "Сюрикен · " + kills + "/9 · " + Math.ceil(45 - elapsed) + " с"
+        ? "Сюрикен ✦ / K · " + kills + "/9 · " + Math.ceil(45 - elapsed) + " с"
         : data.active === 1
           ? "Ореховая катастрофа · " + (pack + 1) + "/3"
           : "Поединок с Сэйро";
@@ -1206,6 +1236,12 @@ function draw() {
       "У куклы нажми «Хвост»",
       task,
     ][stage];
+  const promptDash = stage === 2 && cooldown[2] <= 0 && dashWindow();
+  if (stage === 2) {
+    const key = navigator.maxTouchPoints ? "«Рывок»" : "пробел";
+    task = promptDash ? "Сейчас! Жми " + key :
+      cooldown[2] > 0 ? "Рано! Дождись подсказки" : "Жди выстрела · Рывок · " + key;
+  }
   if (stage === forestStage)
     task = "Лес · Поляна " + (glade + 1) + "/" + gladeCount + " · " +
       (enemies.some((d) => !asleep(d)) ? "Бой" : enemies.length ? "Здесь подозрительно тихо" : glade < gladeCount - 1 ? "Путь свободен" : "Лес затих");
@@ -1240,6 +1276,7 @@ function draw() {
       cooldown[i] > 0 ||
       (i === 3 && chakra < (progress.skill(5) ? 15 : 20)) ||
       (i === 4 && rage < 100);
+    if (i === 2 && promptDash) dot(bx, by, r + 10, r + 10, "#ffd345");
     dot(bx, by, r, r, disabled ? "#28354199" : "#1d263b99", 0);
     dot(bx, by, r - 1, r - 1, "transparent");
     c.strokeStyle = "white";
@@ -1255,15 +1292,31 @@ function draw() {
     );
   });
 }
+// Observe decoding failures immediately, even before Phaser calls create().
+const assets = Promise.all([ready, villageReady, teamReady]).then(
+  () => true,
+  () => false,
+);
 class Academy extends Phaser.Scene {
   surface!: Phaser.Textures.CanvasTexture;
   create() {
     this.surface = this.textures.createCanvas("world", 1280, 720)!;
     use(this.surface.getContext());
     this.add.image(640, 360, "world");
-    Promise.all([ready, villageReady, teamReady]).then(entry === "#balance" ? labMenu : tour ? visit : menu);
+    assets.then(ok => {
+      const boot = document.querySelector<HTMLElement>("#boot")!;
+      if (!ok) {
+        boot.classList.add("failed");
+        return;
+      }
+      boot.remove();
+      if (entry === "#balance") labMenu();
+      else if (tour) visit();
+      else menu();
+    });
   }
   update(_: number, ms: number) {
+    if (blocked()) return;
     const outside = stage === -2 && data.village.room === 0;
     const layer = streetLayer(outside);
     use(outside ? layer : this.surface.getContext());
@@ -1290,4 +1343,6 @@ new Phaser.Game({
   audio: { noAudio: true },
 });
 if ("serviceWorker" in navigator && location.port !== "5173")
-  navigator.serviceWorker.register("./sw.js");
+  navigator.serviceWorker.register("./sw.js").catch(() => {
+    document.querySelector<HTMLElement>("#offline")!.hidden = false;
+  });

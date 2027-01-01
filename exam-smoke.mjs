@@ -9,7 +9,7 @@ page.setDefaultTimeout(20000);
 const key=k=>page.keyboard.press(k);
 const click=name=>page.getByRole("button",{name}).tap();
 const see=text=>page.waitForFunction(t=>document.querySelector("main").ariaLabel?.includes(t),text);
-const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("bobruto-v1")));
+const state=()=>page.evaluate(()=>navigator.locks.request("bobruto-v1",()=>JSON.parse(localStorage.getItem("bobruto-v1"))));
 const signal=()=>page.touchscreen.tap(844*1110/1280,390*147/720);
 const shot=async n=>{if(process.env.EXAM_SHOTS) await page.screenshot({path:"/tmp/"+n+".jpg"})};
 const seed=async data=>{await page.reload(); await page.evaluate(p=>localStorage.setItem("bobruto-v1",JSON.stringify(p)),data);};

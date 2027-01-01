@@ -8,6 +8,8 @@ type Enemy = Point & { hp: number; hit: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x,a.y-b.y);
 const ivao = bosses.ivao;
 const scroll = { x: 360, y: 310 };
+const coverRadius = 80;
+const delivery = { x: 915, y: 390 };
 const lanes = [270,410,550];
 const safe = [0,2,1];
 const hints = ["Ищи следы лап. Берегись верёвок!", "На перекрёстке следуй за золотыми лапами.", "Обойди соню и верёвку по следам."];
@@ -51,13 +53,23 @@ export class Exam {
     this.duel=step===5;
     this.carry=step===3 ? first===1 : step===4 && first===2;
   }
+  startSecondPhase(lesson:boolean) {
+    this.phase2=true;
+    this.lesson=lesson;
+    this.action=2; // The first live throw follows the practice signal.
+  }
+  get healthFloor() {
+    // Let even the fastest builds play out the first timed response.
+    if(!this.phase2) return ivao.hp/2;
+    return this.action===2 ? ivao.hp/4 : 0;
+  }
   get stretcher() { return {x:480+this.work*140,y:410}; }
   get threat() { return this.lesson || (this.wind>0 && this.kind===2); }
   get kind() { return this.phase2 ? this.action%3 : this.action%2; }
   get button() {
     if(this.trail) return this.errors>=2 ? "Покажи путь" : "Осмотреть";
     if(this.duel) return this.threat ? "Прикрой!" : "";
-    if(this.carry) return this.cover>0 ? "Беги! "+this.cover.toFixed(1) : this.cooldown>0 ? "Жди "+Math.ceil(this.cooldown) : "Прикрой!";
+    if(this.carry) return this.cover>0 ? "Беги! "+this.cover.toFixed(1) : this.cooldown>0 ? "Сэйро · "+Math.ceil(this.cooldown)+" с" : "Прикрой!";
     return this.called ? (this.blocked?"Помеха!":"Выношу!") : "Выноси!";
   }
   signal() {
@@ -91,25 +103,24 @@ export class Exam {
       this.cover-=dt;
       if(this.cover<=0) this.cooldown=9;
     } else this.cooldown-=dt;
-    if(this.carry) return this.called && distance(p,{x:965,y:410})<=80;
+    if(this.carry) return this.called && distance(p,delivery)<=coverRadius;
     this.blocked=enemies.some(d=>distance(d,this.stretcher)<135);
     if(this.called && !this.blocked) this.work+=dt;
     return this.work>=3;
   }
   intercept() {
     if(!this.lesson) this.action++;
+    this.stun=this.lesson ? .8 : 2;
     this.lesson=false;
     this.wind=0;
-    this.stun=2;
     this.rest=0;
   }
   tick(dt:number,d:Enemy,p:Point,hurt:(n:number)=>void,shoot:(v:Point)=>void,beep:(f:number)=>void) {
     this.flash-=dt;
     this.miss-=dt;
     if(!this.phase2 && d.hp<=ivao.hp/2 && this.wind<=0) {
-      this.phase2=this.lesson=true;
-      this.action=0;
-      beep(980);
+      this.startSecondPhase(true);
+      beep(810);
       return;
     }
     if(this.stun>0) { this.stun-=dt; return; }
@@ -117,9 +128,9 @@ export class Exam {
       this.wind-=dt;
       if(this.wind>0) return;
       if(this.kind===2) {
-        if(distance(p,scroll)<=80) { this.intercept(); beep(810); return; }
+        if(distance(p,scroll)<=coverRadius) { this.intercept(); beep(810); return; }
         d.x=p.x<640?970:310; d.y=445;
-        this.miss=1;
+        this.miss=1.6;
       } else if(this.kind===0) {
         const angle=Math.atan2(p.y-d.y,p.x-d.x);
         if(distance(d,p)<=ivao.radius && Math.cos(angle-this.angle)>=.5) hurt(ivao.staff);
@@ -147,7 +158,7 @@ export class Exam {
       (this.called?"Неси свиток в круг справа":"Позови Сэйро и доставь свиток"):
       (!this.called?"Дай Кедрику приказ":"Защити носилки · "+Math.min(100,Math.floor(this.work*100/3))+"%"));
     const cue=this.lesson?"Проба без таймера · прикажи Сэйро":this.threat?"Свиток! Встань в круг или зови Сэйро":
-      this.stun>0?"Перехват! Атакуй":this.miss>0?"Ивао сменил позицию":this.wind>0?(this.kind?"Веер":"Посох"):"Следи за жестом";
+      this.stun>0?(this.action===2?"Перехват! Теперь на время":"Перехват! Атакуй"):this.miss>0?"Промах! Ивао сменил позицию":this.wind>0?(this.kind?"Веер":"Посох"):"Следи за жестом";
     return (this.phase2?"Ивао II":"Ивао I")+" · "+cue;
   }
   drawTrail(t:number) {
@@ -188,7 +199,7 @@ export class Exam {
     if(this.duel) {
       if(!d) return;
       if(this.phase2) {
-        ring(scroll,80,this.threat);
+        ring(scroll,coverRadius,this.threat);
         parchment(scroll.x,scroll.y-8);
         if(this.threat) {
           line(d.x,d.y-38,scroll.x,scroll.y,"#ffbd39",6);
@@ -205,8 +216,8 @@ export class Exam {
         c.restore();
       }
     } else if(this.carry) {
-      ring({x:965,y:410},80,this.called);
-      badge("Свиток",965,305);
+      ring(delivery,coverRadius,this.called);
+      badge("Свиток",delivery.x,delivery.y-105);
       ally(3,this.cover>0?680:300,304,126);
       ally(2,340,585,110);
       parchment(p.x,p.y-126);
@@ -222,6 +233,19 @@ export class Exam {
       badge(this.blocked?"Отгони кукол!":"Носилки",x,y+53);
     }
   }
+  drawCover(p:Point) {
+    if(!this.threat || this.lesson) return;
+    c.save();
+    c.beginPath();
+    c.arc(scroll.x,scroll.y,coverRadius,0,Math.PI*2);
+    c.lineWidth=8; c.strokeStyle="#202438"; c.stroke();
+    c.lineWidth=4; c.strokeStyle="#ffdf54"; c.stroke();
+    if(distance(p,scroll)<=coverRadius) {
+      dot(p.x,p.y,21,21,"#142338",2);
+      label("✓",p.x,p.y,32,"#fff");
+    }
+    c.restore();
+  }
   mentor(d:Enemy,t:number) {
     dot(d.x,d.y,58,14,"#43282766");
     c.save(); c.translate(d.x,d.y+8+Math.sin(t*5)*3);
@@ -234,7 +258,10 @@ export class Exam {
     box(-6,-94,12,18,"#ffe789",3);
     c.restore();
     if(this.stun>0) badge("✦ "+this.stun.toFixed(1),d.x,d.y-171);
-    else if(this.threat) parchment(d.x,d.y-174);
+    else if(this.threat) {
+      parchment(d.x,d.y-174);
+      if(d.hp===this.healthFloor) badge("Щит",d.x,d.y-125);
+    }
   }
   drawButton() {
     if(!this.button) return;

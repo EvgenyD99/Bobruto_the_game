@@ -16,16 +16,16 @@
         width: min(94vw, 150cqh);
         padding: 3cqh;
         background: linear-gradient(140deg, #213e59, #091934);
-        font-size: 3.5cqh;
+        font-size: max(14px,3.5cqh);
       }
       .board, .medals {
         display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5cqh;
       }
       .board h2, .board p { grid-column:1 / -1; margin:0 0 1cqh }
-      .board button { margin:0; min-height:10cqh }
+      .board button { margin:0; min-height:max(44px,10cqh) }
       .medals > span {
         background:#0b1c30; border:1px solid #47718b; border-radius:1.6cqh;
-        text-align:left; padding:1cqh 2cqh; font-size:2.9cqh;
+        text-align:left; padding:1cqh 2cqh; font-size:max(12px,2.9cqh); line-height:1.25;
       }
       .medals .earned { border-color:#ffcf77; background:#224548 }
       .medals span:not(.earned) b { color:#bcd1de }
@@ -35,7 +35,7 @@
       }
       .missions button {
         padding: 1.75cqh 2.4cqh;
-        font-size: 3.35cqh;
+        font-size: max(14px,3.35cqh);
       }
       .missions button:last-child {
         background: #203855;
@@ -63,6 +63,7 @@
       .pond b {
         position: absolute;
         background: white;
+        outline: max(2px,.55cqh) solid #08152d;
         top: -20%;
         height: 140%;
         width: 2%;
@@ -135,7 +136,7 @@
         text-align: left;
         background: linear-gradient(125deg, #203f62, #0b1836);
         padding: 2cqh 4cqh;
-        font-size: 3.5cqh;
+        font-size: max(14px,3.5cqh);
       }
       .talk canvas {
         position: static;
@@ -164,7 +165,7 @@
         box-shadow: none;
       }
       .map {
-        padding: 1cqh 3cqh;
+        padding: 1cqh max(28px,4cqh);
       }
       .map p {
         position: relative;
@@ -179,10 +180,11 @@
         position: absolute;
         transform: translate(-50%, -50%);
         margin: 0;
-        font-size: 3cqh;
+        font-size: max(12px,3cqh);
         padding: 1.1cqh;
         white-space: nowrap;
       }
+      .map p button { min-height:24px; min-width:0 }
       .map p button.goal {
         color: #321e18;
         background: #ffca53;
@@ -203,7 +205,7 @@
         margin: 0;
         background: #112433;
         color: ivory;
-        font: bold 2.8cqh Arial;
+        font: bold max(14px,2.8cqh) Arial;
         overflow: hidden;
       }
       main {
@@ -229,6 +231,12 @@
         background: #14203988;
         text-align: center;
       }
+      #screen > section, #screen > article {
+        max-height: 97cqh;
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+      #screen * { touch-action: pan-y; }
       #screen:empty {
         display: none;
       }
@@ -271,9 +279,16 @@
         box-shadow: 0 0.7cqh #8d3926;
         padding: 2cqh 4cqh;
         border-radius: 2cqh;
-        font: bold 3.5cqh Arial;
+        font: bold max(14px,3.5cqh) Arial;
+        min-height: 44px; min-width: 44px;
         cursor: pointer;
         margin: 1cqh;
+      }
+      :is(button,select,input):focus-visible {
+        outline: 3px solid white;
+        outline-offset: 1px;
+        box-shadow: 0 0 0 6px #071729;
+        z-index: 1;
       }
       button:active {
         transform: translateY(0.6cqh);
@@ -307,9 +322,41 @@
         padding: 9px 14px;
       }
       body:has(#screen:empty) #expand,
+      body:has(.missions,.map,.talk) #expand,
       :fullscreen #expand,
       aside {
         display: none;
+      }
+      main[inert] .timer, main[inert] .pond b { animation-play-state: paused; }
+      #gate, #boot {
+        position: fixed; inset: 0; z-index: 8;
+        background: #0c1932ed; text-align: center;
+        font: bold clamp(16px,4dvh,28px) Arial;
+        padding: 0 12vw;
+      }
+      #gate:not([hidden]), #boot { display: grid; place-content: center; justify-items: center; }
+      #gate button, #boot button { font-size: clamp(16px,4dvh,26px); padding: 12px 24px; }
+      #boot:not(.failed) div, #boot.failed > p { display: none; }
+      #storage, #offline {
+        position: fixed; bottom: 1dvh; left: 50%; transform: translateX(-50%);
+        background: #482032; color: #fff3da; z-index: 7;
+        border: 2px solid #ffc978; border-radius: 12px; text-align: center;
+        padding: 5px 10px; font: bold clamp(12px,2.7dvh,18px) Arial;
+        width: max-content; max-width: 90vw;
+      }
+      #storage button { font-size: inherit; margin: 0 0 0 8px; padding: 6px; }
+      #storage:not([hidden]) ~ #offline, body:has(#screen:empty) #offline { display: none; }
+      @container (height < 420px) {
+        .missions { padding: 2cqh; width: 96cqw; max-width: 96cqw; }
+        .board { gap: 1.1cqh }
+        .board p { font-size: 13px; }
+        .board button { padding: 1cqh; }
+        .map p button { padding: .6cqh; }
+        .map p button:first-child { margin-top: -.8cqh; }
+        .map > button { min-height: 32px; padding: 1cqh 4cqh; }
+        article { width: 60%; }
+        article button { padding: 1cqh 2.5cqh; }
+        article :is(h1,h2,p) { margin: 1cqh 0 2cqh; }
       }
       @media (orientation: portrait) {
         aside {
@@ -318,15 +365,36 @@
           inset: 0;
           place-items: center;
           background: #142a39;
-          z-index: 4;
+          z-index: 10;
           font: bold 5vw Arial;
         }
       }
     </style>
   </head>
   <body>
-    <main><div id="screen"></div></main>
+    <main tabindex="-1"><div id="screen"></div></main>
     <button id="expand">На весь экран</button>
+    <div id="storage" role="alert" hidden></div>
+    <div id="offline" role="status" hidden>Для запуска игры может понадобиться интернет</div>
+    <div id="gate" role="alertdialog" aria-modal="true" aria-labelledby="gateText" hidden>
+      <p id="gateText"></p><button>Продолжить</button>
+    </div>
+    <div id="boot" role="status">
+      <p>Загружаем деревню…</p>
+      <div>
+        <p>Не удалось загрузить игру. Проверь соединение и попробуй ещё раз.</p>
+        <button onclick="location.reload()">Повторить загрузку</button>
+      </div>
+    </div>
+    <script>
+      function showLoadFailure() {
+        document.getElementById("boot")?.classList.add("failed");
+      }
+      window.addEventListener("error", function (event) {
+        if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement && event.target.rel === "stylesheet") showLoadFailure();
+      }, true);
+      setTimeout(showLoadFailure, 30000);
+    </script>
     <aside>↻ Поверни экран горизонтально</aside>
     <script type="module" src="./game.ts"></script>
   </body>

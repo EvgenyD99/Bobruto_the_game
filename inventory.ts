@@ -44,7 +44,7 @@ const effects = [
   "Бросок каждые 0,49 с вместо 0,68 с. Сюрикены не кончаются.",
   "Знак генина. Бобруто носит его с гордостью.",
   "В паузе боевого поручения восстанавливает до 40 здоровья.",
-  "Пока хранится в запасе. Кот Моти уже почуял улов.",
+  "Пока хранится в запасе. Соседский кот уже почуял улов.",
   "Быстрая серия 16, 16, 28. Удар каждые 0,29 с. Дальность +25.",
   "Из Леса Тысячи Пней. Пригодится в кузнице.",
   "Липкая и душистая. Пригодится в кузнице.",
@@ -66,20 +66,37 @@ export function inventory(p: Loadout, jobs: {name: string; loot: string}[], save
       ["Сдай выпускной экзамен", "Помоги Моти или повару", "Задание «Рыбалка по-бобриному»", "Сдай выпускной экзамен", "Ищи на полянах леса или победи Бревнобу", "Ищи на полянах леса или победи Шишкамару", "Растёт на полянах леса"][i-6];
     const info = !owned(i) ? hint : worn(i) ? "Надето" : charm || i < 6 || i === 9 ? "В рюкзаке" : "В запасе × " + counts[i-6];
     const action = i >= 3 && worn(i) ? "Снять" : i%3 === 0 ? "Взять" : "Надеть";
+    const status = (j: number) => !owned(j) ? "Ещё нет" : worn(j) ? "Надето" :
+      j >= 7 && j < 13 && j !== 9 ? "В запасе " + counts[j-6] : "В рюкзаке";
     const grid = names.map((name,j) => `
-      <button aria-label="${name}" aria-pressed="${i===j}" class="${owned(j) ? "" : "locked"}">
-      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 && j < 13 && j !== 9 ? "×"+counts[j-6] : ""}</b></button>`).join("");
+      <button aria-label="${name}" aria-describedby="state-${j}${i===j ? ' item-description' : ''}" aria-pressed="${i===j}" class="${owned(j) ? "" : "locked"}">
+      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 && j < 13 && j !== 9 ? "×"+counts[j-6] : ""}</b><span hidden id="state-${j}">${status(j)}</span></button>`).join("");
     const rarity = charm ? "Оберег · один на выбор" : ["Обычное","Обычное","Обычное","Редкое","Необычное","Необычное","Знак деревни","Еда","Улов","Редкое","Ресурс","Ресурс","Ресурс"][i];
-    panel('<h2>Инвентарь</h2>', "", [["Закрыть", close]]);
+    panel('<h2>Рюкзак · Инвентарь</h2>', "", [["Закрыть", () => {
+      close();
+      const source = Array.from(document.querySelectorAll<HTMLButtonElement>("#screen button"))
+        .find(btn => btn.textContent === "Инвентарь");
+      (source ?? document.querySelector("main"))?.focus();
+    }]]);
     const root = document.querySelector<HTMLElement>("#screen section")!;
     root.className = "pack";
     root.querySelector("p")!.remove();
-    root.insertAdjacentHTML("beforeend", `<div class="slots">${grid}</div>
+    root.insertAdjacentHTML("beforeend", `<div class="slots" role="group" aria-label="Предметы">${grid}</div>
       <div class="details">${icon(i)}<small>${rarity}</small><strong>${names[i]}</strong>
-      <div>${effects[i]}</div><em>${info}</em></div>`);
-    root.querySelectorAll<HTMLButtonElement>(".slots button").forEach((btn,j) => {
+      <div id="item-description">${effects[i]}${owned(i) ? "" : `<em>${info}</em>`}</div>
+      ${owned(i) ? `<em>${info}</em>` : ""}</div>`);
+    const items = root.querySelectorAll<HTMLButtonElement>(".slots button");
+    items.forEach((btn,j) => {
       btn.onclick = () => show(j);
+      btn.onkeydown = e => {
+        const offsets: Record<string,number> = { ArrowRight:1, ArrowLeft:-1, ArrowUp:-5, ArrowDown:5 };
+        if (e.key in offsets) {
+          e.preventDefault();
+          items[j + offsets[e.key]]?.focus();
+        }
+      };
     });
+    items[i].focus();
     if ((charm || i < 6 || i === 9) && owned(i) && (i >= 3 || !worn(i))) {
       const btn = document.createElement("button");
       btn.textContent = action;

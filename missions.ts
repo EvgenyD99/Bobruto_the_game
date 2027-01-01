@@ -1,3 +1,4 @@
+import { gameTime } from "./interruptions";
 import { newForge, forge, bonus, lessonText } from "./forge";
 import { beasts, noLoot, type Beast } from "./forest";
 import { equipped, inventory, charmIcon } from "./inventory";
@@ -7,7 +8,7 @@ export const jobs = [
     rank: "D",
     place: "Ивао",
     story:
-      "Ивао запустил девять подвижных мишеней. Сбей их сюрикенами за 45 секунд. Можно подойти ближе.",
+      "Ивао запустил девять подвижных мишеней. Удерживай ✦ или K. Сбей их сюрикенами за 45 секунд. Можно подойти ближе.",
     loot: "Подсумок стрелка",
     xp: 80,
   },
@@ -66,6 +67,13 @@ export const jobs = [
 ];
 export const SIGNAL = 7, NIGHT = 8;
 export const KNOTS = 5, CART = 6, repeatXP = 20;
+// Only the first three jobs award a bonus for each required target.
+export function reward(id:number, replay:boolean) {
+  const count = [9,12,1][id] ?? 0;
+  const xp = replay ? repeatXP : jobs[id].xp + count * 5;
+  const detail = count && !replay ? " (" + jobs[id].xp + " + " + count + " × 5)" : "";
+  return {xp, detail};
+}
 export const newProgress = () => ({
   ...newForge(),
   chunin: false, examStep: 0, examFirst: 0,
@@ -104,7 +112,7 @@ export function missions(
   const skill = (i: number) => p.skills.includes(i);
   const wearing = (i: number) => equipped(p, i);
   const obtained = (i: number) => p.done.includes(i);
-  const points = () => p.level - 6 - p.skills.length;
+  const points = () => Math.max(0, p.level - 6 - p.skills.length);
   function show(title: string, text: string, actions: Option[]) {
     panel("<h2>" + title + "</h2>", text, actions);
     document.querySelector("#screen section")!.classList.add("missions");
@@ -144,12 +152,12 @@ export function missions(
           "</b><br>" + (n ? b.text : "Обитает в Лесу Тысячи Пней") + "</span>";
       }).join("") + "</span>", [["В журнал", back]]);
   }
-  function finish(id: number, foes = 0, perfect = false) {
+  function finish(id: number, perfect = false) {
     if (p.active !== id || !jobs[id]) return;
     const j = jobs[id], replay = obtained(id), before = p.level;
     const prior = badges();
     // Later contracts have fixed totals, regardless of optional kills or retries.
-    const xp = replay ? repeatXP : j.xp + (id < KNOTS ? foes * 5 : 0);
+    const {xp} = reward(id,replay);
     if (replay) p.repeats++;
     else {
       p.done.push(id);
@@ -169,7 +177,9 @@ export function missions(
       j.name + " · +" + xp + " опыта" +
         (!replay && (id < KNOTS || id >= SIGNAL) ? "<br>" + j.loot : "") +
         (unlocked.length ? "<br><b>★ " + unlocked.join(" · ") + "</b>" : "") +
-        (p.level > before ? "<br>Уровень " + p.level + "! Выбери улучшение и технику." : ""),
+        (p.level > before ? "<br>Уровень " + p.level + " · Улучшений доступно " + (p.level-6-p.boosts) : "") +
+        (id === NIGHT && !p.chunin ? p.level >= 15 ? "<br>Журнал → Экзамен на тюнина" :
+          "<br>До экзамена ещё " + (900-s.xp) + " опыта. Выбери поручение на доске или сходи в лес." : ""),
       [["Персонаж", profile], ["В деревню", close]]);
   }
   const maxHP = () => 100 + p.hp * 25 + (wearing(1) ? 20 : 0) + bonus(p, "hp");
@@ -202,15 +212,15 @@ export function missions(
         maxHP() +
         "　 •　 Чакра " +
         maxMP() +
-        "<br>Сила +" +
+        (p.level===15 ? "<br>Уровень 16 — за экзамен на тюнина" : "") + "<br>Сила +" +
         p.str * 20 +
         "%　 •　 Скорость +" +
         p.speed * 15 +
         "%" +
-        (opts.length ? "<br>Выбери одно постоянное улучшение" : ""),
+        (opts.length ? "<br>Улучшений доступно · " + (p.level-6-p.boosts) : ""),
       [
         ...opts,
-        ["Техники · " + points(), tree],
+        ["Техники · " + (p.skills.length===6 ? "все изучены" : points()), tree],
         ["Инвентарь", () => bag(profile)],
         ["Закрыть", close],
       ],
@@ -226,8 +236,8 @@ export function missions(
   ];
   function tree() {
     show(
-      "Техники · очки " + points(),
-      "По одному очку за уровень. Выбери ветку.<br>" +
+      p.skills.length===6 ? "Изучены все 6 техник" : "Техники · очки " + points(),
+      "С уровня 7 — по очку за уровень. Всего 6 техник.<br>" +
         [0, 2, 4]
           .map((i) =>
             [i, i + 1]
@@ -286,7 +296,7 @@ export function missions(
           "Подсечь",
           () => {
             if (caught) {
-              if (count === 4) finish(4, 0, miss === 0);
+              if (count === 4) finish(4, miss === 0);
               else fish(count + 1, miss);
             } else fish(count, miss + 1);
           },
@@ -317,20 +327,23 @@ export function missions(
         "Заказ " + (round + 1) + " / 3",
         (picked.join(" → ") || "Повтори заказ по памяти") +
           "<div class='timer'></div>",
-        ingredients.map((v): Option => [
+        ingredients.map((v,index): Option => [
           v,
           () => {
-            if (performance.now() - start > 15000 || order[picked.length] !== v)
+            if (gameTime() - start > 15000 || order[picked.length] !== v)
               return fail();
             picked.push(v);
-            if (picked.length < order.length) take();
+            if (picked.length < order.length) {
+              take();
+              document.querySelectorAll<HTMLButtonElement>("#screen button")[index].focus();
+            }
             else if (round < 2) cook(round + 1, perfect);
-            else finish(3, 0, perfect);
+            else finish(3, perfect);
           },
         ]),
       );
       const meter = document.querySelector<HTMLElement>(".timer")!;
-      meter.style.animationDelay = -(performance.now() - start) + "ms";
+      meter.style.animationDelay = -(gameTime() - start) + "ms";
       meter.onanimationend = () => {
         if (meter.isConnected) fail();
       };
@@ -343,14 +356,14 @@ export function missions(
     }
     show(
       "Рамэндзо · заказ " + (round + 1) + " / 3",
-      "Запомни порядок · 15 секунд. Без ошибок — звезда шефа.<br><b>" +
+      "Запомни порядок · 15 секунд. Без ошибок — знак «Шеф-повар».<br><b>" +
         order.join(" → ") +
         "</b>",
       [
         [
           "Готовить",
           () => {
-            start = performance.now();
+            start = gameTime();
             take();
           },
         ],

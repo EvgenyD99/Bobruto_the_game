@@ -10,7 +10,7 @@ try {
   const click = name => page.getByRole("button",{name}).tap();
   const key = k => page.keyboard.press(k);
   const see = text => page.waitForFunction(t=>document.querySelector("main").ariaLabel?.includes(t),text);
-  const state = () => page.evaluate(()=>JSON.parse(localStorage.getItem("bobruto-v1")));
+  const state = () => page.evaluate(()=>navigator.locks.request("bobruto-v1",()=>JSON.parse(localStorage.getItem("bobruto-v1"))));
   const shot = async name => {
     if(process.env.TEAM_SHOTS) await page.screenshot({path:"/tmp/"+name+".jpg"});
   };

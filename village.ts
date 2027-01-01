@@ -1,4 +1,4 @@
-import { SIGNAL, NIGHT, KNOTS, CART, repeatXP, jobs, type missions } from "./missions";
+import { SIGNAL, NIGHT, KNOTS, CART, repeatXP, reward, jobs, type missions } from "./missions";
 import { drawStreets } from "./street";
 import { c, hero, box, dot, label } from "./art";
 import { route, distance, walkable, type Point } from "./roads";
@@ -105,7 +105,7 @@ export function village(
       checkpoint();
       say(
         "Ивао",
-        "Поздравляю, генин! Бабушка Моти ждёт тебя под большим клёном. И помни, голова нужна не только для тарана.",
+        "Генин, тебя ждёт Моти под большим клёном! За поручениями загляни в журнал. Чтобы стать тюнином, получи мою рекомендацию и достигни уровня 15.",
         0,
         [
           ["Показать карту", map],
@@ -277,7 +277,7 @@ export function village(
     () =>
       say(
         "Ивао",
-        "Готов вести команду? Или повторим выпускной? Повтор академии заменит реванш со Стражем.",
+        "Готов вести команду? Или повторим выпускной? Повтор заменит сохранённый этап академии.",
         0,
         [
           ["Экзамен на тюнина", desk],
@@ -480,6 +480,7 @@ export function village(
     const job = jobs[id],
       done = progress.obtained(id);
     const opts: Option[] = [];
+    const {xp,detail} = reward(id,done);
     const missing = requirements(id);
     if (missing.length) return progress.show(job.name,
       "Сначала выполни «" + missing.join("» и «") + "».", [["К доске", board]]);
@@ -496,8 +497,8 @@ export function village(
     ]);
     progress.show(job.rank + " · " + job.name,
         (resume ? "Вор пойман! Возвращайся к обороне тележки." : job.story) +
-        "<br><b>" + job.place + " · " + (done ? "Повтор · " + repeatXP + " опыта без предметов" :
-          job.xp + " опыта · " + job.loot) + "</b><br>Подойди и нажми E или кнопку действия",
+        "<br><b>" + (id===3 ? "Рамэндзо в лапшичной" : id===4 ? "Рыбуши на пристани" : job.place) + " · " + (done ? "Повтор · " + repeatXP + " опыта без предметов" :
+          xp + " опыта" + detail + " · " + job.loot) + "</b><br>Подойди и нажми E или кнопку действия",
         [...opts, ["К доске", board]]);
   }
   function desk() {
@@ -508,7 +509,12 @@ export function village(
     const actions: Option[] = ready
       ? [[player.examStep ? "Продолжить экзамен" : player.chunin ? "Повторить экзамен" : "К испытаниям", beginExam]]
       : [["К заданию · " + jobs[Math.max(0,next)].name, () => brief(Math.max(0,next))]];
-    progress.show("Право вести", (player.level >= 15 ? "✓ Уровень 15 или выше" : "До уровня 15 осталось опыта · " + Math.max(0,900-s.xp)) +
+    if (!ready && progress.obtained(NIGHT)) {
+      const other = [3,4,1,2,0].find(i=>i!==next && !progress.obtained(i));
+      if (other !== undefined) actions.push([jobs[other].name + " · +" + reward(other,false).xp,()=>brief(other)]);
+      actions.push(["Доска заданий",board]);
+    }
+    progress.show("Право вести · экзамен на тюнина", (player.level >= 15 ? "✓ Уровень 15 или выше" : "До уровня 15 осталось опыта · " + Math.max(0,900-s.xp)) +
       "<br>" + (progress.obtained(NIGHT) ? "✓ Рекомендация Ивао" : "Нужна рекомендация за «Ночную смену у шлюза»") +
       (player.chunin ? "<br>◆ Глава 1 завершена · повтор без наград" : "") +
       (ready ? "<br>Флаги · " + Math.min(player.examStep,3) + "/3　 Цели команды · " + Math.max(0,player.examStep-3) + "/2　 Дуэль" : ""),
@@ -518,11 +524,11 @@ export function village(
     path = [];
     progress.show(
       "Журнал · Ур. " + player.level,
-      "Котастрофа · " +
+      "Котастрофа (вне доски) · " +
         (s.quest === 5 ? "Завершено" : tasks[s.quest]) +
         "<br>" +
-        (jobs[player.active]?.name ||
-          "Выполнено поручений · " + player.done.length + "/" + jobs.length) +
+        "Доска · " + player.done.length + "/" + jobs.length +
+        (player.active>=0 ? " · " + jobs[player.active].name : "") +
         "<br>Опыт · " +
         s.xp +
         "　 Рамен · " +
@@ -559,7 +565,7 @@ export function village(
       (id === 3 && s.room === 3 && a.name === "Рамэндзо")
     ) {
       const j = jobs[id];
-      say(j.place, id === CART && player.cartReady ? "Вора мы поймали. Осталось защитить тележку! Сначала останови кукол с красным поясом." : j.story, id === 3 ? 6 : a.portrait, [
+      say(id===4 ? "Рыбуши" : j.place, id === CART && player.cartReady ? "Вора мы поймали. Осталось защитить тележку! Сначала останови кукол с красным поясом." : j.story, id === 3 ? 6 : a.portrait, [
         [
           "Начать",
           id === 3
@@ -598,7 +604,7 @@ export function village(
       ...(goal === mill || goal === seal ? [goal] : []),
     ]) {
       const b = document.createElement("button");
-      b.textContent = (a === goal ? "★ " : "") + a.name;
+      b.textContent = (a === goal ? "★ " : "") + (a===doors[2] && player.active===3 ? "Лапшичная · Рамэндзо" : a===pier && player.active===4 ? "Пристань · Рыбуши" : a.name);
       b.style.left = a.x / 14.48 + "%";
       b.style.top =
         (a.y + (a === doors[0] ? -95 : a === gate ? -95 : a === mill ? 68 : 0)) / 10.86 + "%";
@@ -808,6 +814,11 @@ export function village(
           y(s) - 3,
           s.room ? 90 : 64,
         );
+      if (!s.room) {
+        dot(x(s),y(s)-3,39,13,"#123449bb");
+        dot(x(s),y(s)-3,36,10,"#fff3a7");
+        dot(x(s),y(s)-3,32,7,"#614c36");
+      }
       hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, true, false, false, 0, 0, player.katana, player.chunin);
     }
     const list = spots();
@@ -904,7 +915,7 @@ export function village(
     }
     c.restore();
   }
-  return { enter, render, pointer, key, pause, checkpoint };
+  return { enter, render, pointer, key, pause, flush: () => { if (dirty) checkpoint(); } };
 }
 
 export function drawRival(
