@@ -18,6 +18,10 @@ try {
       deviceScaleFactor: mobile ? 2 : 1,
       isMobile: mobile,
     });
+    // Queue reads and navigation behind writes issued by the preceding action.
+    const readSave = () => page.evaluate(() => navigator.locks.request(
+      "bobruto-v1", () => JSON.parse(localStorage.getItem("bobruto-v1"))
+    ));
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     for (let i = 0; i < 12; i++) {
@@ -212,6 +216,7 @@ try {
     } else await page.keyboard.press("e");
     await choose("Я найду его!");
     await choose("Дальше");
+    await readSave();
     await page.reload();
     await choose("В деревню");
     await waitTask("Загляни в лапшичную");
@@ -256,6 +261,7 @@ try {
     await choose("Закрыть");
     await page.keyboard.press("i");
     assert.match(await page.locator("#screen").innerText(), /Здоровье 100/);
+    await readSave();
     await page.reload();
     await choose("Инвентарь");
     assert.match(await detail.innerText(), /Катана/);
@@ -276,7 +282,6 @@ try {
     await page.keyboard.press("i");
     assert.match(await page.locator("#screen").innerText(), /Здоровье 120/);
     // Forge from a legacy profile, offline. Only one charm can be worn.
-    const readSave = () => page.evaluate(() => JSON.parse(localStorage.getItem("bobruto-v1")));
     await choose("Закрыть");
     await page.keyboard.press("m");
     await choose("Кузница");
@@ -341,6 +346,14 @@ try {
     );
     await page.context().close();
   }
+} catch (error) {
+  // Keep the failing action and location visible in the Actions check summary.
+  if (process.env.GITHUB_ACTIONS) {
+    const message = String(error.stack || error).slice(0,2000)
+      .replaceAll("%","%25").replaceAll("\r","%0D").replaceAll("\n","%0A");
+    console.error("::error file=smoke.mjs::" + message);
+  }
+  throw error;
 } finally {
   await browser.close();
 }
