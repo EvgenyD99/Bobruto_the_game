@@ -131,7 +131,23 @@ try {
     await choose("Настройки боя");
     await choose("В деревню");
     await waitTask("Скрытая Плотина");
+    await page.keyboard.press("m");
+    await choose("Лес Тысячи Пней");
+    await page.waitForFunction(
+      () => document.querySelector("main").ariaLabel?.endsWith("· Лес Тысячи Пней"), null, { timeout: 20000 },
+    );
+    const gateArea = await page.locator("main").boundingBox();
+    if (mobile) await page.touchscreen.tap(gateArea.width * 0.9, gateArea.height * 0.84);
+    else await page.keyboard.press("e");
+    await choose("Войти в лес");
+    await waitTask("Поляна 1/3");
+    await pauseTrial();
+    await choose("В деревню");
+    await waitTask("Скрытая Плотина");
     await page.keyboard.press("j");
+    await choose("Бестиарий");
+    assert.equal(await page.locator(".medals > span").count(), 2);
+    await choose("В журнал");
     await choose("Достижения");
     assert.equal(await page.locator(".medals > span").count(), 8);
     await choose("В журнал");
@@ -223,7 +239,7 @@ try {
     } else await page.keyboard.press("b");
     const detail = page.locator(".details");
     await detail.waitFor();
-    assert.equal(await page.locator(".slots button").count(), 10);
+    assert.equal(await page.locator(".slots button").count(), 13);
     assert.equal(await page.locator(".slots").evaluate(el => getComputedStyle(el).display), "grid");
     assert.match(await detail.innerText(), /Боевая дубинка/);
     await choose("Катана");

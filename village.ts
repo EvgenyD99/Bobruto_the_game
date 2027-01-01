@@ -42,6 +42,7 @@ export function village(
   player: { active: number; done: number[]; level: number; katana: boolean; cartReady: boolean },
   progress: ReturnType<typeof missions>,
   fight: () => void,
+  forest: () => void,
   lab?: () => void,
 ) {
   const screen = document.querySelector<HTMLElement>("#screen")!;
@@ -335,6 +336,18 @@ export function village(
       ],
     ),
   );
+  // The painted north-west gate already opens onto a forest path.
+  const gate = spot(186, 206, "Лес Тысячи Пней", () =>
+    say(
+      "Табличка у ворот",
+      "Лес Тысячи Пней. Пересчитывали дважды: один пень ушёл. Брёвна на тропе не пинать, они обидчивые.",
+      -1,
+      [
+        ["Войти в лес", forest],
+        ["Остаться", close],
+      ],
+    ),
+  );
   const exit = spot(640, 663, "Выйти", () => change(0));
   const rooms = [
     [
@@ -401,6 +414,7 @@ export function village(
       rival,
       crate,
       pier,
+      gate,
       ...(s.quest === 2 ? [mill] : s.quest === 3 ? [seal] : []),
     ];
   }
@@ -484,6 +498,7 @@ export function village(
       [
         ["Доска заданий", board],
         ["Достижения", () => progress.achievements(journal)],
+        ["Бестиарий", () => progress.bestiary(journal)],
         ["Персонаж", progress.profile],
         ["Карта", map],
         ...(player.active >= 0
@@ -542,6 +557,7 @@ export function village(
       grandma,
       academy,
       pier,
+      gate,
       rival,
       friend,
       ...(goal === mill || goal === seal ? [goal] : []),
@@ -550,7 +566,7 @@ export function village(
       b.textContent = (a === goal ? "★ " : "") + a.name;
       b.style.left = a.x / 14.48 + "%";
       b.style.top =
-        (a.y + (a === doors[0] ? -95 : a === mill ? 68 : 0)) / 10.86 + "%";
+        (a.y + (a === doors[0] ? -95 : a === gate ? -95 : a === mill ? 68 : 0)) / 10.86 + "%";
       if (a === goal) b.className = "goal";
       b.onclick = () => {
         screen.replaceChildren();

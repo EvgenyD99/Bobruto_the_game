@@ -1,3 +1,4 @@
+import { beasts, noLoot, type Beast } from "./forest";
 import { equipped, inventory } from "./inventory";
 export const jobs = [
   {
@@ -66,6 +67,8 @@ export const newProgress = () => ({
   stowed: [] as number[],
   skills: [] as number[],
   boosts: 0,
+  loot: noLoot(),
+  bestiary: { log: 0, bird: 0 } as Record<Beast, number>,
 });
 type Progress = ReturnType<typeof newProgress> & {
   won: boolean;
@@ -111,6 +114,22 @@ export function missions(
         '<span class="' + (earned ? "earned" : "") + '"><b>' + (earned ? "★ " : "☆ ") +
         name + '</b><br>' + hint + '</span>').join("") + '</span>', [["В журнал", back]]);
   }
+  // Returns true on a new level.
+  function gain(xp: number) {
+    const before = p.level;
+    s.xp += xp;
+    while (p.level < 15 && s.xp >= (p.level - 5) * 100) p.level++;
+    return p.level > before;
+  }
+  function bestiary(back: () => void) {
+    const list = Object.entries(beasts) as [Beast, (typeof beasts)[Beast]][];
+    show("Бестиарий · " + list.filter(([k]) => p.bestiary[k]).length + "/" + list.length,
+      '<span class="medals">' + list.map(([k, b]) => {
+        const n = p.bestiary[k];
+        return '<span class="' + (n ? "earned" : "") + '"><b>' + (n ? b.name + " · побед " + n : "???") +
+          "</b><br>" + (n ? b.text : "Обитает в Лесу Тысячи Пней") + "</span>";
+      }).join("") + "</span>", [["В журнал", back]]);
+  }
   function finish(id: number, foes = 0, perfect = false) {
     if (p.active !== id || !jobs[id]) return;
     const j = jobs[id], replay = obtained(id), before = p.level;
@@ -127,8 +146,7 @@ export function missions(
     if (id === 3 && perfect) p.perfectCook = true;
     if (id === 4 && perfect) p.perfectCatch = true;
     p.active = -1;
-    s.xp += xp;
-    while (p.level < 15 && s.xp >= (p.level - 5) * 100) p.level++;
+    gain(xp);
     save();
     const unlocked = badges().filter((b,i) => b[2] && !prior[i][2]).map(b => b[0]);
     show(replay ? "Повтор завершён" : "Поручение выполнено",
@@ -323,5 +341,5 @@ export function missions(
       ],
     );
   }
-  return { show, achievements, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
+  return { show, achievements, bestiary, gain, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
 }
