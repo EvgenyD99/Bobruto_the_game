@@ -1,3 +1,4 @@
+import { beasts, noLoot, type Beast } from "./forest";
 import { equipped, inventory } from "./inventory";
 export const jobs = [
   {
@@ -66,6 +67,8 @@ export const newProgress = () => ({
   stowed: [] as number[],
   skills: [] as number[],
   boosts: 0,
+  loot: noLoot(),
+  bestiary: { log: 0, bird: 0 } as Record<Beast, number>,
 });
 type Progress = ReturnType<typeof newProgress> & {
   won: boolean;
@@ -110,6 +113,15 @@ export function missions(
       '<span class="medals">' + list.map(([name, hint, earned]) =>
         '<span class="' + (earned ? "earned" : "") + '"><b>' + (earned ? "★ " : "☆ ") +
         name + '</b><br>' + hint + '</span>').join("") + '</span>', [["В журнал", back]]);
+  }
+  function bestiary(back: () => void) {
+    const list = Object.entries(beasts) as [Beast, (typeof beasts)[Beast]][];
+    show("Бестиарий · " + list.filter(([k]) => p.bestiary[k]).length + "/" + list.length,
+      '<span class="medals">' + list.map(([k, b]) => {
+        const n = p.bestiary[k];
+        return '<span class="' + (n ? "earned" : "") + '"><b>' + (n ? b.name + " · побед " + n : "???") +
+          "</b><br>" + (n ? b.text : "Обитает в Лесу Тысячи Пней") + "</span>";
+      }).join("") + "</span>", [["В журнал", back]]);
   }
   function finish(id: number, foes = 0, perfect = false) {
     if (p.active !== id || !jobs[id]) return;
@@ -323,5 +335,5 @@ export function missions(
       ],
     );
   }
-  return { show, achievements, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
+  return { show, achievements, bestiary, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
 }

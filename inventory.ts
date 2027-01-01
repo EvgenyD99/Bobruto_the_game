@@ -1,10 +1,12 @@
 import "./inventory.css";
+import type { Loot } from "./forest";
 
 type Loadout = {
   done: number[];
   stowed: number[];
   won: boolean;
   katana: boolean;
+  loot: Loot;
   village: { ramen: number };
 };
 
@@ -23,6 +25,9 @@ const icons = [
   '<path stroke="#f7c078" d="M31 33L52 4M36 33L61 10"/><path fill="#cf4431" d="M6 28q3 26 26 26t26-26Z"/><ellipse fill="#ffb238" cx="32" cy="28" rx="26" ry="9"/><path stroke="#fff1ce" d="M11 39q21 10 42 0M24 55h16"/><circle fill="#fff5d5" cx="24" cy="24" r="9"/><circle fill="#ff892b" stroke="none" cx="24" cy="24" r="5"/><path stroke="#438958" d="M39 26l4 2m4-4 4 3"/>',
   '<path fill="#5bb7cf" d="M6 32Q24 8 46 27l13-10v30L46 37Q24 56 6 32Z"/><path fill="#ffac64" d="M22 21l8-10 10 11M24 43l9 9 5-10"/><path fill="none" d="M23 23q8 9 0 18M31 29l4 3-4 3m7-6 4 3-4 3"/><circle cx="16" cy="30" r="2"/>',
   '<g transform="rotate(42 32 32)"><path fill="#d2f9ff" d="M29 43Q38 24 31 2Q43 10 36 43Z"/><path d="M32 40Q38 23 34 12" stroke="#55a5ca" stroke-width="2"/><path fill="#302946" d="M29 44h7v17h-7Z"/><path stroke="#ec6362" d="M30 48l5 3-5 3 5 3"/><rect x="22" y="40" width="21" height="5" rx="2" fill="#ffca57"/></g>',
+  '<rect fill="#9a5b31" x="5" y="33" width="46" height="18" rx="8"/><rect fill="#b06d3b" x="12" y="15" width="46" height="18" rx="8"/><path stroke="#6d3d24" d="M12 42h22M20 24h22"/><ellipse fill="#efc07b" cx="47" cy="42" rx="6" ry="9"/><ellipse fill="#efc07b" cx="54" cy="24" rx="6" ry="9"/>',
+  '<path fill="#f5a623" d="M32 5Q35 20 47 32 57 47 43 56 32 62 21 56 7 47 17 32 29 20 32 5Z"/><path stroke="#fff0b0" stroke-width="5" fill="none" d="M22 40q-3 7 3 11"/>',
+  '<path fill="#fff0d2" d="M24 33h16l3 24q-11 5-22 0Z"/><path fill="#c8402f" d="M5 36Q8 8 32 8t27 28q-27 8-54 0Z"/><g fill="#fff0d2" stroke="none"><circle cx="20" cy="25" r="4"/><circle cx="34" cy="18" r="4"/><circle cx="46" cy="29" r="4"/></g>',
 ];
 const icon = (i: number) => `<svg aria-hidden="true" viewBox="0 0 64 64" stroke="#251f32" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${icons[i]}</svg>`;
 const slots = [2, 1, 0];
@@ -37,25 +42,28 @@ const effects = [
   "В паузе боевого поручения восстанавливает до 40 здоровья.",
   "Пока хранится в запасе. Кот Моти уже почуял улов.",
   "Быстрая серия 16, 16, 28. Удар каждые 0,29 с. Дальность +25.",
+  "Из Леса Тысячи Пней. Пригодится будущей кузнице.",
+  "Липкая и душистая. Пригодится будущей кузнице.",
+  "Рамэндзо обещал придумать рецепт. Сырым не грызть.",
 ];
 
 export function inventory(p: Loadout, jobs: {name: string; loot: string}[], save: () => void,
   panel: (title: string, body: string, options: [string, () => void][]) => void,
   close: () => void) {
-  const names = ["Палка", "Футболка", "Сумка", ...slots.map(i => jobs[i].loot), "Повязка", "Рамен", "Рыба", "Катана"];
-  const counts = [Number(p.won), p.village.ramen, p.done.includes(4) ? 5 : 0];
+  const names = ["Палка", "Футболка", "Сумка", ...slots.map(i => jobs[i].loot), "Повязка", "Рамен", "Рыба", "Катана", "Древесина", "Смола", "Гриб"];
+  const counts = [Number(p.won), p.village.ramen, p.done.includes(4) ? 5 : 0, 0, p.loot.wood, p.loot.resin, p.loot.mushroom];
   const owned = (i: number) => i === 9 ? p.won : i < 3 || (i < 6 ? p.done.includes(slots[i-3]) : counts[i-6] > 0);
   const worn = (i: number) => i === 9 ? p.katana : i === 0 && p.katana ? false : i < 6 ? equipped(p, slots[i%3]) === (i >= 3) : i === 6 && p.won;
   function show(i: number) {
     const slot = slots[i%3];
     const hint = i < 6 ? "Задание «" + jobs[slot].name + "»" :
-      ["Сдай выпускной экзамен", "Помоги Моти или повару", "Задание «Рыбалка по-бобриному»", "Сдай выпускной экзамен"][i-6];
+      ["Сдай выпускной экзамен", "Помоги Моти или повару", "Задание «Рыбалка по-бобриному»", "Сдай выпускной экзамен", "Ищи на полянах леса или победи Бревнобу", "Ищи на полянах леса или победи Шишкамару", "Растёт на полянах леса"][i-6];
     const info = !owned(i) ? hint : worn(i) ? "Надето" : i < 6 || i === 9 ? "В рюкзаке" : "В запасе × " + counts[i-6];
     const action = i >= 3 && worn(i) ? "Снять" : i%3 === 0 ? "Взять" : "Надеть";
     const grid = names.map((name,j) => `
       <button aria-label="${name}" aria-pressed="${i===j}" class="${owned(j) ? "" : "locked"}">
-      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 && j <= 8 ? "×"+counts[j-6] : ""}</b></button>`).join("");
-    const rarity = ["Обычное","Обычное","Обычное","Редкое","Необычное","Необычное","Знак деревни","Еда","Улов","Редкое"][i];
+      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 && j !== 9 ? "×"+counts[j-6] : ""}</b></button>`).join("");
+    const rarity = ["Обычное","Обычное","Обычное","Редкое","Необычное","Необычное","Знак деревни","Еда","Улов","Редкое","Ресурс","Ресурс","Ресурс"][i];
     panel('<h2>Инвентарь</h2>', "", [["Закрыть", close]]);
     const root = document.querySelector<HTMLElement>("#screen section")!;
     root.className = "pack";

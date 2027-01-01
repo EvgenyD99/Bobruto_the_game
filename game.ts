@@ -1,3 +1,4 @@
+import { asleep, beastTick, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, noLoot, type Item, type Loot } from "./forest";
 import { ropes, thief, cart, chaseTime, drawRopes, drawThief, drawCart } from "./contracts";
 import { fan, rivalHit, rivalZone } from "./rival";
 import { bosses, buildFighter, configure, matchup } from "./balance";
@@ -41,6 +42,9 @@ try {
   Object.assign(data, JSON.parse(localStorage.getItem(saveKey) || "{}"));
 } catch {}
 data.village = { ...initial, ...data.village };
+// Profiles from before v0.4.0 have neither resources nor a bestiary.
+data.loot = { ...noLoot(), ...data.loot };
+data.bestiary = { log: 0, bird: 0, ...data.bestiary };
 if (tour) {
   Object.assign(data, {
     won: true,
@@ -106,13 +110,16 @@ class Doll {
     return this.type === "bow";
   }
 }
-type Shot = Point & { v: Point; enemy: boolean };
+type Shot = Point & { v: Point; enemy: boolean; cone?: boolean };
 let enemies: Doll[] = [],
   shots: Shot[] = [],
   keys = new Set<string>(),
   stick = { x: 0, y: 0 },
   joystick = -1;
 let cut = 0, cargo = 100;
+const forestStage = 9;
+let glade = 0,
+  glades: { foes: Doll[]; items: Item[] }[] = [];
 const knots = () => stage === 8 && data.active === KNOTS;
 const delivery = () => stage === 8 && data.active === CART;
 const chasing = () => delivery() && !data.cartReady;
@@ -225,6 +232,7 @@ const town = village(
   data,
   progress,
   () => start(8),
+  () => start(forestStage),
   tour ? labMenu : undefined,
 );
 function visit() {
@@ -244,7 +252,7 @@ function menu() {
       (data.won
         ? "<br>Глава 1 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.3.4",
+      " · v0.4.0",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -313,24 +321,34 @@ function trialReport(title: string, paused = false) {
     "<br>Пропущено ударов " + hitsTaken + " · Получено урона " + (maxHP() - hp),
     options);
 }
+function ramen(): [string, () => void][] {
+  if (!data.village.ramen || hp >= maxHP()) return [];
+  return [[
+    "Рамен +40",
+    () => {
+      hp = Math.min(maxHP(), hp + 40);
+      data.village.ramen--;
+      save();
+    },
+  ]];
+}
 function pause() {
   if (beforeTrial && !screen.childElementCount) return trialReport("Пауза", true);
   if (stage === -2 && !screen.childElementCount) return town.pause();
   if (stage === 8 && !screen.childElementCount) {
-    const food: [string, () => void][] = [];
-    if (data.active !== 0 && data.village.ramen && hp < maxHP())
-      food.push([
-        "Рамен +40",
-        () => {
-          hp = Math.min(maxHP(), hp + 40);
-          data.village.ramen--;
-          save();
-        },
-      ]);
+    const food = data.active !== 0 ? ramen() : [];
     return progress.show(
       jobs[data.active].name,
       delivery() && data.cartReady ? "Вор пойман. Можно вернуться к началу обороны." : "Выход в деревню начнёт испытание заново.",
       [["Продолжить", () => {}], ...food, ["В деревню", visit]],
+    );
+  }
+  if (stage === forestStage && !screen.childElementCount) {
+    const { wood, resin, mushroom } = data.loot;
+    return progress.show(
+      "Лес Тысячи Пней",
+      "Древесина · " + wood + "　 Смола · " + resin + "　 Грибы · " + mushroom + "<br>Собранное уже в рюкзаке.",
+      [["Продолжить", () => {}], ...ramen(), ["В деревню", visit]],
     );
   }
   if (stage >= 0 && !screen.childElementCount)
@@ -369,7 +387,7 @@ function start(n: number, round = 0) {
     }
     elapsed = kills = 0;
   }
-  if (n === 0 || n === bossStage || (n === 8 && !round)) {
+  if (n === 0 || n === bossStage || n === forestStage || (n === 8 && !round)) {
     hp = maxHP();
     chakra = maxMP();
     walk = rage = power = inv = spin = combo = 0;
@@ -378,6 +396,15 @@ function start(n: number, round = 0) {
     cooldown.fill(0);
   }
   Object.assign(player, { x: 380, y: 400 });
+  if (n === forestStage) {
+    elapsed = kills = 0;
+    glades = Array.from({ length: gladeCount }, (_, i) => ({
+      foes: gladePlan(i).foes.map(([type, x, y]) => new Doll(x, y, type, foeHP[type])),
+      items: makeItems(i),
+    }));
+    enterGlade(0, 250);
+    return;
+  }
   if (n === 8) {
     if (!round) elapsed = kills = 0;
     if (knots()) {
@@ -442,6 +469,54 @@ function start(n: number, round = 0) {
       ),
     );
   }
+}
+function enterGlade(i: number, x: number) {
+  if (stage === forestStage && glades[glade] && i !== glade) glades[glade].foes = enemies;
+  glade = i;
+  enemies = glades[i].foes;
+  shots = [];
+  inv = 0.8;
+  Object.assign(player, { x, y: 410 });
+}
+function tell(text: string) {
+  notice = text;
+  timer = 1.8;
+}
+function collect(kind: keyof Loot) {
+  data.loot[kind]++;
+  beep(760);
+  tell("+1 · " + lootNames[kind] + " · всего " + data.loot[kind]);
+  save();
+}
+function slain(d: Doll) {
+  if (!isBeast(d.type)) return;
+  const first = !data.bestiary[d.type]++;
+  collect(d.type === "log" ? "wood" : "resin");
+  if (first) tell("Новая запись в бестиарии · " + beasts[d.type].name);
+}
+// Returns true when the hero leaves the current glade.
+function exploreForest(v: Point) {
+  const here = glades[glade];
+  here.items = here.items.filter((item) => {
+    if (dist(item, player) > 48) return true;
+    collect(item.kind);
+    return false;
+  });
+  const onTrail = Math.abs(player.y - 410) < 95;
+  if (onTrail && v.x < 0 && player.x <= 142) {
+    if (glade) enterGlade(glade - 1, 1010);
+    else visit();
+    return true;
+  }
+  if (onTrail && v.x > 0 && player.x >= 1118) {
+    if (glade === gladeCount - 1) tell("Тропу завалило пнями. Дальше пока не пройти");
+    else if (enemies.length) tell(enemies.every(asleep) ? "Одно из брёвен явно притворяется" : "Сначала разберись с обитателями поляны");
+    else {
+      enterGlade(glade + 1, 250);
+      return true;
+    }
+  }
+  return false;
 }
 function lostMission() {
   progress.show(
@@ -586,6 +661,11 @@ function hurt(n: number) {
   if (hp <= 0) {
     if (beforeTrial) return trialReport("Поражение");
     if (stage === 8) return lostMission();
+    if (stage === forestStage)
+      return progress.show("Лес победил", "Бобруто проснулся на опушке. Собранное осталось в рюкзаке.", [
+        ["Ещё раз", () => start(forestStage)],
+        ["В деревню", visit],
+      ]);
     const atBoss = stage === bossStage;
     if (atBoss) {
       data.bossRetry = { kills, elapsed };
@@ -617,6 +697,11 @@ function hit(d: Doll, n: number) {
   rage = Math.min(100, rage + 4);
   beep(310);
 }
+// A sleeping log is never targeted, otherwise auto-aim would expose the ambush.
+function forestTarget(v: Point): Point {
+  const seen = enemies.filter((d) => !asleep(d)).sort((a, b) => dist(a, player) - dist(b, player));
+  return seen[0] ?? { x: player.x + (v.x || (v.y ? 0.01 * dir : dir)), y: player.y + v.y };
+}
 function tick(dt: number) {
   elapsed += dt;
   const archery = stage === 8 && data.active === 0;
@@ -636,7 +721,7 @@ function tick(dt: number) {
     stick.x + Number(held("KeyD")) - Number(held("KeyA")),
     stick.y + Number(held("KeyS")) - Number(held("KeyW")),
   );
-  const target = chasing() ? thief(elapsed) : enemies.reduce<Point>((a,b) =>
+  const target = chasing() ? thief(elapsed) : stage === forestStage ? forestTarget(v) : enemies.reduce<Point>((a,b) =>
     dist(player, a) < dist(player, b) ? a : b, knots() ? ropes[cut] : enemies[0]);
   let aim = unit(target.x - player.x, target.y - player.y);
   dir = aim.x < 0 ? -1 : 1;
@@ -658,6 +743,7 @@ function tick(dt: number) {
     dash > 0 ? velocity : v,
     dt * (dash > 0 ? 900 : 230 * (1 + data.speed * 0.15)),
   );
+  if (stage === forestStage && exploreForest(dash > 0 ? velocity : v)) return;
   if (chasing()) {
     if (dist(player, target) < 70) {
       data.cartReady = true;
@@ -726,12 +812,12 @@ function tick(dt: number) {
     for (let d of enemies)
       if (dist(d, player) < (progress.skill(5) ? 245 : 185)) {
         hit(d, progress.skill(4) ? 80 : 55);
-        if (!d.boss) move(d, unit(d.x - player.x, d.y - player.y), 90);
+        if (!d.boss && d.type !== "bird") move(d, unit(d.x - player.x, d.y - player.y), 90);
       }
   }
   if (
     data.awake &&
-    (stage === bossStage || (stage === 8 && !archery)) &&
+    (stage === bossStage || stage === forestStage || (stage === 8 && !archery)) &&
     rage >= 100 &&
     held("KeyR") &&
     power <= 0
@@ -759,14 +845,28 @@ function tick(dt: number) {
   shots = shots.filter((s) => s.x > 0 && s.x < 1280 && s.y > 0 && s.y < 720);
   if (hp <= 0) return;
   enemies = enemies.filter((d) => {
-    if (d.hp <= 0) kills++;
+    if (d.hp <= 0) {
+      kills++;
+      slain(d);
+    }
     return d.hp > 0;
   });
-  if (!enemies.length && !knots()) return next();
+  if (stage === forestStage) {
+    glades[glade].foes = enemies;
+  } else if (!enemies.length && !knots()) return next();
   for (let d of enemies) {
     d.hit -= dt;
     d.strike -= dt;
     if (d.type === "dummy") continue;
+    if (isBeast(d.type)) {
+      beastTick(d, enemies, player, glade, dt, {
+        move: (v, n) => move(d, v, n),
+        hurt,
+        shoot: (v) => shots.push({ x: d.x, y: d.y - 25, v, enemy: true, cone: true }),
+      });
+      if (hp <= 0) return;
+      continue;
+    }
     for (const other of enemies)
       if (other !== d && dist(d, other) < 75)
         move(d, unit(d.x - other.x, d.y - other.y), dt * 85);
@@ -848,11 +948,13 @@ function draw() {
     hero(950, 627, 4.75, 0, 0, data.won, false, false, 0, 0, data.katana);
     return;
   }
+  if (stage === forestStage) drawForest(glade, glades[glade].items, !enemies.length, elapsed);
   if (knots()) drawRopes(cut, elapsed);
   if (chasing()) drawThief(elapsed);
   else if (delivery()) drawCart(cargo);
   for (let d of enemies)
-    if (d.type === "rival" && (d.warn > 0 || d.strike > 0)) {
+    if (isBeast(d.type)) drawWarning(d);
+    else if (d.type === "rival" && (d.warn > 0 || d.strike > 0)) {
       rivalZone(c, d, Math.max(0,d.strike));
     } else if (d.warn > 0) {
       if (d.bow || d.kind === 2) {
@@ -873,8 +975,11 @@ function draw() {
   for (let d of enemies) {
     if (d.type === "rival")
       drawRival(d.x, d.y, d.strike, d.hit, elapsed, player.x);
-    else puppet(d, elapsed);
-    let y = d.y - (d.boss ? 175 : 102);
+    else if (isBeast(d.type)) {
+      drawBeast(d, player, elapsed);
+      if (asleep(d)) continue;
+    } else puppet(d, elapsed);
+    let y = d.y - (d.boss ? 175 : d.type === "log" ? 72 : d.type === "bird" ? 146 : 102);
     if (!d.boss) {
       box(d.x - 36, y, 72, 9, "#301d29");
       box(d.x - 35, y + 1, (70 * d.hp) / d.max, 7, "#fa4534");
@@ -903,6 +1008,10 @@ function draw() {
   );
   c.globalAlpha = 1;
   for (let s of shots) {
+    if (s.cone) {
+      drawCone(s);
+      continue;
+    }
     dot(s.x, s.y - 25, 12, 12, s.enemy ? "#ff3e13" : "#12435b", 2);
     label("✦", s.x, s.y - 25, 23);
   }
@@ -944,6 +1053,9 @@ function draw() {
       "У куклы нажми «Хвост»",
       task,
     ][stage];
+  if (stage === forestStage)
+    task = "Лес · Поляна " + (glade + 1) + "/" + gladeCount + " · " +
+      (enemies.some((d) => !asleep(d)) ? "Бой" : enemies.length ? "Здесь подозрительно тихо" : glade < gladeCount - 1 ? "Путь свободен" : "Лес затих");
   if (beforeTrial && enemies.length) {
     const d = enemies[0];
     const phase = d.boss ? (d.hp <= d.max / 2 ? " II" : " I") : "";
@@ -964,7 +1076,7 @@ function draw() {
       (chasing() && i !== 2) ||
       (stage === 8 && data.active === 0 && [0, 3, 4].includes(i)) ||
       (i === 3 && !data.tail) ||
-      (i === 4 && (!data.awake || (stage !== bossStage && stage !== 8)))
+      (i === 4 && (!data.awake || (stage !== bossStage && stage !== 8 && stage !== forestStage)))
     )
       return;
     const disabled =
