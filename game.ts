@@ -1,4 +1,4 @@
-import { asleep, beastTick, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, noLoot, type Item, type Loot } from "./forest";
+import { asleep, beastTick, beastXP, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, noLoot, type Item, type Loot } from "./forest";
 import { ropes, thief, cart, chaseTime, drawRopes, drawThief, drawCart } from "./contracts";
 import { fan, rivalHit, rivalZone } from "./rival";
 import { bosses, buildFighter, configure, matchup } from "./balance";
@@ -347,7 +347,7 @@ function pause() {
     const { wood, resin, mushroom } = data.loot;
     return progress.show(
       "Лес Тысячи Пней",
-      "Древесина · " + wood + "　 Смола · " + resin + "　 Грибы · " + mushroom + "<br>Собранное уже в рюкзаке.",
+      "Древесина · " + wood + "　 Смола · " + resin + "　 Грибы · " + mushroom + "<br>Опыт · " + data.village.xp + "　 Собранное уже в рюкзаке.",
       [["Продолжить", () => {}], ...ramen(), ["В деревню", visit]],
     );
   }
@@ -491,8 +491,12 @@ function collect(kind: keyof Loot) {
 function slain(d: Doll) {
   if (!isBeast(d.type)) return;
   const first = !data.bestiary[d.type]++;
-  collect(d.type === "log" ? "wood" : "resin");
-  if (first) tell("Новая запись в бестиарии · " + beasts[d.type].name);
+  const loot = d.type === "log" ? "wood" : "resin";
+  const grown = progress.gain(beastXP);
+  collect(loot);
+  tell("+" + beastXP + " опыта · +1 " + lootNames[loot].toLowerCase());
+  if (grown) tell("Уровень " + data.level + "! Улучшение ждёт в журнале");
+  else if (first) tell("Новая запись в бестиарии · " + beasts[d.type].name);
 }
 // Returns true when the hero leaves the current glade.
 function exploreForest(v: Point) {

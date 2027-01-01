@@ -44,6 +44,8 @@ const plan: { foes: [Beast, number, number][]; items: [keyof Loot, number, numbe
     items: [["resin", 1040, 395], ["mushroom", 740, 270], ["mushroom", 640, 560], ["wood", 380, 300]],
   },
 ];
+// A full walk gives 21, about the same as repeating a village contract.
+export const beastXP = 3;
 export const gladeCount = plan.length;
 export const foeHP: Record<Beast, number> = { log: 130, bird: 75 };
 export const gladePlan = (i: number) => plan[i];
