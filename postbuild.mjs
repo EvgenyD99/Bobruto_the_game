@@ -12,6 +12,7 @@ const files = [
   "home.webp",
   "shop.webp",
   "hall.webp",
+  "forge.webp",
   "people.webp",
   "genin-192.png",
   "genin-512.png",

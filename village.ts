@@ -348,6 +348,14 @@ export function village(
       ],
     ),
   );
+  function workshop() {
+    path = [];
+    progress.smith(close, () => {
+      if (s.room) change(0);
+      travel(gate);
+    });
+  }
+  const smithy = spot(196, 560, "Кузница", workshop);
   const exit = spot(640, 663, "Выйти", () => change(0));
   const rooms = [
     [
@@ -415,6 +423,7 @@ export function village(
       crate,
       pier,
       gate,
+      smithy,
       ...(s.quest === 2 ? [mill] : s.quest === 3 ? [seal] : []),
     ];
   }
@@ -494,12 +503,12 @@ export function village(
         "<br>Опыт · " +
         s.xp +
         "　 Рамен · " +
-        s.ramen,
+        s.ramen + "<br>" + progress.lesson(),
       [
         ["Доска заданий", board],
         ["Достижения", () => progress.achievements(journal)],
         ["Бестиарий", () => progress.bestiary(journal)],
-        ["Кузница", () => progress.smith(journal)],
+        ["Кузница", workshop],
         ["Персонаж", progress.profile],
         ["Карта", map],
         ...(player.active >= 0
@@ -559,6 +568,7 @@ export function village(
       academy,
       pier,
       gate,
+      smithy,
       rival,
       friend,
       ...(goal === mill || goal === seal ? [goal] : []),

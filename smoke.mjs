@@ -272,9 +272,25 @@ try {
     // Forge from a legacy profile, offline. Only one charm can be worn.
     const readSave = () => page.evaluate(() => JSON.parse(localStorage.getItem("bobruto-v1")));
     await choose("Закрыть");
-    await page.keyboard.press("j");
+    await page.keyboard.press("m");
     await choose("Кузница");
-    assert.equal(await page.locator(".forge button:disabled").count(), 2);
+    await page.waitForFunction(() => document.querySelector("main").ariaLabel.endsWith("· Кузница"), null, {timeout: 20000});
+    if (mobile) await page.touchscreen.tap(844 * .9, 390 * .84);
+    else await page.keyboard.press("e");
+    await page.locator(".forge").waitFor();
+    assert.ok(await page.locator(".forge").evaluate(async el => {
+      const img = new Image();
+      img.src = getComputedStyle(el).backgroundImage.match(/url\("([^"]+)"\)/)[1];
+      await img.decode();
+      return img.naturalWidth > 900;
+    }));
+    await choose("Как это работает?");
+    await choose("К рецептам");
+    await choose("Дубок");
+    assert.match(await page.locator(".forge").innerText(), /найди ещё 4/);
+    assert.equal((await readSave()).lesson, "oak");
+    await choose("К воротам леса");
+    await page.waitForFunction(() => document.querySelector("main").ariaLabel.endsWith("· Лес Тысячи Пней"), null, {timeout: 20000});
     // Leave the village before seeding loot so its pagehide checkpoint runs first.
     await page.reload();
     await page.getByText("В деревню", { exact: true }).waitFor();
@@ -292,9 +308,12 @@ try {
     await choose("Создать «Дубок»");
     await choose("Надеть");
     assert.deepEqual((await readSave()).loot, { wood: 3, resin: 3, mushroom: 5 });
-    assert.equal(await page.locator(".forge button:disabled").count(), 1);
+    await choose("Дубок");
+    assert.equal(await page.getByRole("button", { name: /Создать/ }).count(), 0);
+    await choose("К рецептам");
+    await choose("Родник");
     await choose("Создать «Родник»");
-    await choose("В кузницу");
+    await choose("Выйти");
     assert.deepEqual((await readSave()).loot, { wood: 0, resin: 0, mushroom: 5 });
     await page.reload();
     await choose("В деревню");

@@ -36,8 +36,27 @@
 body:has(.pack) #expand { display:none }
 
 
-.plans { display:grid; grid-template-columns:1fr 1fr; gap:2cqh; margin-bottom:2cqh }
-.recipe { display:flex; flex-direction:column; align-items:center; background:linear-gradient(#335769,#11273e); border: .4cqh solid #bf9662; border-radius:2cqh; padding:2cqh }
-.recipe svg { height:14cqh; filter:drop-shadow(0 .8cqh .2cqh #132536) }
-.recipe strong { font:bold 4.5cqh Georgia,serif }
-.forge button:disabled { background:#39475a; color:#d5dce1; box-shadow:none; border-color:#758aa0; cursor:default }
+#screen .forge {
+  width:min(96cqw,158cqh); max-width:96cqw; min-height:86cqh;
+  padding:4cqh 3cqh 4cqh 0; padding-left:min(44cqw,73cqh);
+  align-content:center; border-color:#e8bc78;
+  background:linear-gradient(90deg,transparent 30%,#100e19b8 45%,#101324ed 61%),url("/forge.webp") left center/cover;
+  font-size:3.55cqh; text-shadow:0 .25cqh .4cqh #100915;
+}
+.forge small { display:block; font-size:2.6cqh; margin-bottom:2cqh; color:#ffb567 }
+.forge h2 { font:bold 5.3cqh Georgia,serif }
+.forge p { line-height:1.32 }
+.forge button { margin:.85cqh; padding:2cqh 2.5cqh; min-height:10cqh }
+.plans { display:grid; grid-template-columns:1fr 1fr; gap:1.5cqh }
+.recipe { display:flex; flex-direction:column; align-items:center; background:linear-gradient(#53312d,#231c28); border:.35cqh solid #ce985f; border-radius:2cqh; padding:1.5cqh .4cqh; font-size:3cqh }
+.recipe svg,.pendant svg { height:13cqh; filter:drop-shadow(0 .8cqh .2cqh #160d1b) }
+.recipe strong { font:bold 4.2cqh Georgia,serif }
+.recipe b { margin:1cqh 0; min-height:8cqh }
+.pendant,.cost { display:block; margin-bottom:1.3cqh; color:#ffdd91 }
+body:has(.forge) #expand { display:none }
+@media (max-aspect-ratio: 5/4) {
+  #screen .forge { padding:18cqh 3cqw 2cqh; background-position:left top; background-size:auto 50%,auto 52%; background-repeat:no-repeat; background-color:#101324; background-image:linear-gradient(transparent 15%,#101324 90%),url("/forge.webp") }
+  .forge p,.forge button,.recipe { font-size: min(4cqw,3cqh) }
+  .forge h2 { font-size:6cqw }
+  .forge button { min-height:6cqh }
+}

@@ -1,4 +1,4 @@
-import { newForge, forge, bonus } from "./forge";
+import { newForge, forge, bonus, lessonText } from "./forge";
 import { beasts, noLoot, type Beast } from "./forest";
 import { equipped, inventory, charmIcon } from "./inventory";
 export const jobs = [
@@ -160,7 +160,7 @@ export function missions(
   }
   const maxHP = () => 100 + p.hp * 25 + (wearing(1) ? 20 : 0) + bonus(p, "hp");
   const maxMP = () => 50 + p.mana * 25 + bonus(p, "mana");
-  function smith(back: () => void) { forge(p, save, show, back, charmIcon); }
+  function smith(back: () => void, toForest: () => void) { forge(p, save, show, back, toForest, charmIcon); }
   function profile() {
     const opts: Option[] = [];
     if (p.boosts < p.level - 6) {
@@ -346,5 +346,5 @@ export function missions(
       ],
     );
   }
-  return { smith, maxHP, maxMP, show, achievements, bestiary, gain, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
+  return { lesson: () => lessonText(p), smith, maxHP, maxMP, show, achievements, bestiary, gain, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
 }
