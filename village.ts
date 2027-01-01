@@ -1,4 +1,4 @@
-import { CART, repeatXP, jobs, type missions } from "./missions";
+import { SIGNAL, NIGHT, KNOTS, CART, repeatXP, jobs, type missions } from "./missions";
 import { drawStreets } from "./street";
 import { c, hero, box, dot, label } from "./art";
 import { route, distance, walkable, type Point } from "./roads";
@@ -439,7 +439,7 @@ export function village(
       .find((p) => distance(s, p) < (s.room ? 146 : 58));
   }
   function destination() {
-    return [academy, friend, rival, doors[2], pier, academy, friend][player.active];
+    return [academy, friend, rival, doors[2], pier, academy, friend, rival, academy][player.active];
   }
   function goalText() {
     return (
@@ -449,6 +449,10 @@ export function village(
         : tasks[s.quest])
     );
   }
+  function requirements(id: number) {
+    const required = id === SIGNAL ? [KNOTS, CART] : id === NIGHT ? [SIGNAL] : [];
+    return required.filter(i => !progress.obtained(i)).map(i => jobs[i].name);
+  }
   function board() {
     path = [];
     const opts: Option[] = jobs.map((j, i) => [
@@ -456,7 +460,7 @@ export function village(
         ? "★ "
         : progress.obtained(i)
           ? "✓ "
-          : j.rank + " · ") + j.name,
+          : requirements(i).length ? "🔒 " : j.rank + " · ") + j.name,
       () => brief(i),
     ]);
     progress.show(
@@ -474,6 +478,9 @@ export function village(
     const job = jobs[id],
       done = progress.obtained(id);
     const opts: Option[] = [];
+    const missing = requirements(id);
+    if (missing.length) return progress.show(job.name,
+      "Сначала выполни «" + missing.join("» и «") + "».", [["К доске", board]]);
     const resume = id === CART && player.cartReady;
     opts.push([
       player.active === id ? "К цели" : done ? "Повторить задание" : "Взять задание",
@@ -503,7 +510,7 @@ export function village(
         "<br>Опыт · " +
         s.xp +
         "　 Рамен · " +
-        s.ramen + "<br>" + progress.lesson(),
+        s.ramen + "<br>" + progress.lesson() + (progress.obtained(NIGHT) ? " · Рекомендация Ивао ✓" : ""),
       [
         ["Доска заданий", board],
         ["Достижения", () => progress.achievements(journal)],

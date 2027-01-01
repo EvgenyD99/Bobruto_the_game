@@ -129,6 +129,12 @@ try {
     await pauseTrial();
     assert.match(await page.locator("#screen").innerText(), /170 .*170/);
     await choose("Настройки боя");
+    await page.selectOption("#foe", { label: "Барсунуки" });
+    await page.selectOption("#start", { index: 1 });
+    await choose("Начать бой");
+    await waitTask("Барсунуки II · 1200");
+    await pauseTrial();
+    await choose("Настройки боя");
     await choose("В деревню");
     await waitTask("Скрытая Плотина");
     await page.keyboard.press("m");

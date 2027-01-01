@@ -1,0 +1,100 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+const url = process.argv[2] || "http://127.0.0.1:4180/";
+const browser = await chromium.launch({executablePath:process.env.CHROME || "/usr/bin/google-chrome"});
+try {
+  const page = await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", e => { errors.push(e.message); console.error(e.message); });
+  const click = name => page.getByRole("button",{name}).tap();
+  const key = k => page.keyboard.press(k);
+  const see = text => page.waitForFunction(t=>document.querySelector("main").ariaLabel?.includes(t),text);
+  const state = () => page.evaluate(()=>JSON.parse(localStorage.getItem("bobruto-v1")));
+  const shot = async name => {
+    if(process.env.TEAM_SHOTS) await page.screenshot({path:"/tmp/"+name+".jpg"});
+  };
+  await page.goto(url);
+  await page.getByText("Начать экзамен",{exact:false}).waitFor();
+  await page.evaluate(()=>localStorage.setItem("bobruto-v1",JSON.stringify({
+    level:12, won:true, hp:3, str:3, speed:2, mana:2, tail:true, awake:true, katana:true,
+    skills:[0,1,2,3,4,5], done:[0,1,2,3,4,5,6], village:{intro:true,x:1220,y:310,xp:600}
+  })));
+  await page.reload();
+  await click("В деревню");
+  await see("Скрытая Плотина");
+  const board = async()=> { await key("j"); await click("Доска заданий"); };
+  await board();
+  await shot("board");
+  await click("Ночная смена");
+  await page.getByText(/Сначала выполни/).waitFor();
+  await click("К доске");
+  await click("Сигнал троих");
+  await click("Взять задание");
+  await see("Сэйро · Сэйро");
+  await key("e"); await click("Начать");
+  await see("Пост 1/3");
+  await shot("first");
+  const signal = () => page.touchscreen.tap(844*1110/1280,390*147/720);
+  await signal();
+  await see("Разбей мишень");
+  await page.keyboard.down("k");
+  await click("Дальше");
+  await page.keyboard.up("k");
+  assert.equal((await state()).post,1);
+  console.log("Первый пост пройден");
+  const wheel = async (label,call=false) => {
+    await see(label);
+    if(call) await key("e");
+    await page.keyboard.down("d");
+    await page.waitForTimeout(760);
+    await page.keyboard.up("d");
+    await signal();
+    await shot("wheel");
+    await page.keyboard.down("j");
+    await page.keyboard.down("k");
+    await page.keyboard.down("q");
+    await page.getByRole("button",{name:/Дальше|В деревню/}).first().waitFor();
+    for(const k of ["j","k","q"]) await page.keyboard.up(k);
+    console.log(label,await page.locator("#screen").innerText());
+  };
+  await wheel("Пост 2/3");
+  assert.equal((await state()).post,2);
+  await page.reload();
+  await click("В деревню");await see("Сэйро · Сэйро");
+  await key("e");await click("Начать");
+  await wheel("Пост 3/3",true);
+  assert.equal((await state()).village.xp,750);
+  await click("В деревню");
+  await board();await click("Ночная смена");await click("Взять задание");
+  await see("Ивао · Ивао");
+  await key("e");await click("Начать");
+  await wheel("Затвор 1/2");
+  await click("Дальше");
+  await wheel("Затвор 2/2");
+  assert.equal((await state()).gates,2);
+  await click("Дальше");
+  await see("Барсунуки I");
+  await shot("badger");
+  await signal();
+  await see("Оглушён");
+  await page.keyboard.down("k");
+  await page.keyboard.down("j");
+  await page.keyboard.down("r");
+  await click("Помочь Кедрику");
+  await see("Барсунуки II");
+  await shot("second");
+  for (const k of ["k","j","r"]) {
+    await page.keyboard.up(k);
+    await page.keyboard.down(k);
+  }
+  await page.getByText(/Рекомендация Ивао/).waitFor({timeout:30000});
+  for(const k of ["k","j","r"]) await page.keyboard.up(k);
+  const save = await state();
+  assert.equal(save.village.xp,940);
+  assert.equal(save.gates,0);
+  assert.equal(save.post,0);
+  assert.deepEqual(save.done,[0,1,2,3,4,5,6,7,8]);
+  assert.deepEqual(errors,[]);
+  console.log("Обе миссии завершены, 340 опыта, рекомендация");
+} finally { await browser.close(); }

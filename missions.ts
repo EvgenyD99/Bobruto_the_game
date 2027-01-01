@@ -55,13 +55,24 @@ export const jobs = [
     name: "Не тот мешок", rank: "C", place: "Кедрик", xp: 110, loot: "Знак «Страж груза»",
     story: "Вместо орехов я спрятал в мешок свиток патруля! Догони вора за 18 секунд и защити тележку от двух волн кукол.",
   },
+  {
+    name: "Сигнал троих", rank: "B", place: "Сэйро", xp: 150, loot: "Доступ к ночной смене",
+    story: "Три поста. Сначала дай мне сигнал E или нажми «Отвлеки». Разбей мишень. У золотого колеса зови Кедрика и прикрывай его.",
+  },
+  {
+    name: "Ночная смена у шлюза", rank: "B", place: "Ивао", xp: 190, loot: "Рекомендация Ивао",
+    story: "Закрой два затвора с Кедриком. Против командира зови Сэйро до появления полосы тарана. Уходи с линии удара!",
+  },
 ];
+export const SIGNAL = 7, NIGHT = 8;
 export const KNOTS = 5, CART = 6, repeatXP = 20;
 export const newProgress = () => ({
   ...newForge(),
   active: -1,
   repeats: 0,
   cartReady: false,
+  post: 0,
+  gates: 0,
   perfectCatch: false,
   perfectCook: false,
   done: [] as number[],
@@ -106,7 +117,7 @@ export function missions(
       ["Без осечек", "Поймай пять рыб без промаха", p.perfectCatch],
       ["Шеф-повар", "Три заказа подряд без ошибки", p.perfectCook],
       ["Ещё разок", "Заверши повтор поручения", p.repeats > 0],
-      ["Гордость деревни", "Закрой всю доску", jobs.every((_,i) => obtained(i))],
+      ["Гордость деревни", "Выполни первые семь поручений", jobs.slice(0, SIGNAL).every((_,i) => obtained(i))],
     ];
   }
   function achievements(back: () => void) {
@@ -136,7 +147,7 @@ export function missions(
     if (p.active !== id || !jobs[id]) return;
     const j = jobs[id], replay = obtained(id), before = p.level;
     const prior = badges();
-    // Two new contracts have fixed totals, regardless of optional kills or retries.
+    // Later contracts have fixed totals, regardless of optional kills or retries.
     const xp = replay ? repeatXP : j.xp + (id < KNOTS ? foes * 5 : 0);
     if (replay) p.repeats++;
     else {
@@ -144,6 +155,8 @@ export function missions(
       if (id === 2 && p.katana) p.stowed.push(2);
       if (id === 3) s.ramen += 2;
     }
+    if (id === SIGNAL) p.post = 0;
+    if (id === NIGHT) p.gates = 0;
     if (id === CART) p.cartReady = false;
     if (id === 3 && perfect) p.perfectCook = true;
     if (id === 4 && perfect) p.perfectCatch = true;
@@ -153,7 +166,7 @@ export function missions(
     const unlocked = badges().filter((b,i) => b[2] && !prior[i][2]).map(b => b[0]);
     show(replay ? "Повтор завершён" : "Поручение выполнено",
       j.name + " · +" + xp + " опыта" +
-        (!replay && id < KNOTS ? "<br>" + j.loot : "") +
+        (!replay && (id < KNOTS || id >= SIGNAL) ? "<br>" + j.loot : "") +
         (unlocked.length ? "<br><b>★ " + unlocked.join(" · ") + "</b>" : "") +
         (p.level > before ? "<br>Уровень " + p.level + "! Выбери улучшение и технику." : ""),
       [["Персонаж", profile], ["В деревню", close]]);

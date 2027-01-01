@@ -1,9 +1,11 @@
+export const commander = "Барсунуки";
 export const bosses = {
+  badger: { hp: 2400, windup: 0.95, fastWindup: 0.75, rest: 1.2, fastRest: 1, ram: 18, sweep: 16, wave: 12 },
   boss: { hp: 1500, fastWindup: 0.7 },
   rival: { hp: 2000, fastWindup: 0.55 },
 };
 const opponents = [
-  "Страж академии", "Сэйро", "Манекен ближнего боя", "Манекен-стрелок",
+  "Страж академии", "Сэйро", "Манекен ближнего боя", "Манекен-стрелок", commander,
 ];
 const gear = ["Подсумок", "Жилет", "Дубинка", "Катана"];
 const choice = { foe: 0, level: 5, phase: 0, group: 0, gear: [false, false, false, false] };
@@ -20,7 +22,8 @@ export function buildFighter() {
     stowed: [],
     katana: choice.gear[3],
     done: gear.slice(0,3).map((_, i) => i).filter(i => choice.gear[i]),
-    active: choice.foe === 1 ? 2 : 1,
+    active: choice.foe === 4 ? 8 : choice.foe === 1 ? 2 : 1,
+    gates: choice.foe === 4 ? 2 : 0,
   };
 }
 
@@ -29,10 +32,10 @@ export function matchup() {
   return {
     name: opponents[foe],
     guardian: foe === 0,
-    second: foe < 2 && phase === 1,
+    second: (foe < 2 || foe === 4) && phase === 1,
     melee: foe === 2,
-    dummy: foe >= 2,
-    hp: foe < 2 ? (foe ? bosses.rival : bosses.boss).hp : 155 + 25 * group,
+    dummy: foe === 2 || foe === 3,
+    hp: foe === 4 ? bosses.badger.hp : foe < 2 ? (foe ? bosses.rival : bosses.boss).hp : 155 + 25 * group,
   };
 }
 

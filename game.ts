@@ -1,3 +1,5 @@
+import { Squad, teamReady } from "./team";
+import { SIGNAL, NIGHT } from "./missions";
 import { asleep, beastTick, beastXP, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, noLoot, type Item, type Loot } from "./forest";
 import { ropes, thief, cart, chaseTime, drawRopes, drawThief, drawCart } from "./contracts";
 import { fan, rivalHit, rivalZone } from "./rival";
@@ -104,7 +106,7 @@ class Doll {
     this.hp = this.max = hp;
   }
   get boss() {
-    return this.type === "boss" || this.type === "rival";
+    return this.type === "badger" || this.type === "boss" || this.type === "rival";
   }
   get bow() {
     return this.type === "bow";
@@ -120,6 +122,30 @@ let cut = 0, cargo = 100;
 const forestStage = 9;
 let glade = 0,
   glades: { foes: Doll[]; items: Item[] }[] = [];
+let squad: Squad | undefined;
+function signal() {
+  if (squad?.signal(player, enemies)) beep(810);
+}
+function advanceTeam() {
+  const part = squad!;
+  if (part.boss || (!part.night && part.index === 2)) return next();
+  if (part.night) data.gates++;
+  else data.post++;
+  save();
+  const last = part.index === 1;
+  progress.show(part.heading + " ✓", part.night && last
+    ? "Затворы закрыты! Зови Сэйро до тарана или подведи командира к столбу и уйди в сторону."
+    : !part.night && last ? "Сначала отвлеки часового, затем зови Кедрика у колеса."
+    : "Подойди к колесу. Дай Кедрику сигнал и отгони кукол на три секунды.",
+    [["Дальше", () => start(8)], ["В деревню", visit]]);
+}
+function retreatChoice() {
+  const part = squad!;
+  progress.show("Командир отступает!", "Кедрик застрял у затвора. Как поступишь?", [
+    ["Помочь Кедрику · щит на один удар", () => { part.shield = true; }],
+    ["Догнать · 2,5 с на атаку", () => { part.stun = 2.5; }],
+  ]);
+}
 const knots = () => stage === 8 && data.active === KNOTS;
 const delivery = () => stage === 8 && data.active === CART;
 const chasing = () => delivery() && !data.cartReady;
@@ -236,6 +262,7 @@ const town = village(
   tour ? labMenu : undefined,
 );
 function visit() {
+  squad = undefined;
   stage = -2;
   if (navigator.maxTouchPoints && document.fullscreenEnabled)
     void fullscreen(false);
@@ -245,6 +272,7 @@ window.addEventListener("pagehide", () => {
   if (stage === -2) town.checkpoint();
 });
 function menu() {
+  squad = undefined;
   stage = -1;
   panel(
     "<small>ДЕРЕВНЯ СКРЫТОЙ ПЛОТИНЫ</small><h1>БОБРУТО</h1><h2>ПУТЬ НИНДЗЯ</h2>",
@@ -252,7 +280,7 @@ function menu() {
       (data.won
         ? "<br>Глава 1 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.4.1",
+      " · v0.5.0",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -285,6 +313,7 @@ function help() {
 let beforeTrial: typeof data | undefined;
 let hitsTaken = 0;
 function labMenu() {
+  squad = undefined;
   if (!tour) return;
   if (beforeTrial) Object.assign(data, beforeTrial);
   beforeTrial = undefined;
@@ -303,7 +332,10 @@ function trial() {
   elapsed = kills = hitsTaken = 0;
   start(f.guardian ? bossStage : 8);
   if (f.dummy) enemies = [new Doll(900, 400, f.melee ? "melee" : "bow", f.hp)];
-  if (f.second) enemies[0].hp /= 2;
+  if (f.second) {
+    enemies[0].hp /= 2;
+    if (squad) squad.phase2 = true;
+  }
   if (navigator.maxTouchPoints && document.fullscreenEnabled && !document.fullscreenElement)
     void fullscreen(false);
 }
@@ -374,6 +406,7 @@ const tasks = [
   "Деревянный страж",
 ];
 function start(n: number, round = 0) {
+  squad = undefined;
   pack = round;
   stage = n;
   shots = [];
@@ -407,6 +440,18 @@ function start(n: number, round = 0) {
   }
   if (n === 8) {
     if (!round) elapsed = kills = 0;
+    if (data.active === SIGNAL || data.active === NIGHT) {
+      const night = data.active === NIGHT;
+      squad = new Squad(night, night ? data.gates : data.post);
+      if (squad.boss) enemies = [new Doll(830,415,"badger",bosses.badger.hp)];
+      else if (squad.first) enemies = [new Doll(680,410,"dummy",48), new Doll(980,320,"bow",100)];
+      else {
+        enemies = [new Doll(950,440,"melee",145)];
+        if (night || data.post === 2) enemies.push(new Doll(990,285,"bow",100));
+        if (squad.index===2 || (night && data.gates)) enemies.push(new Doll(860,555,"melee",145));
+      }
+      return;
+    }
     if (knots()) {
       cut = 0;
       enemies = [new Doll(300,535,"bow",95), new Doll(1060,270,"bow",95)];
@@ -525,6 +570,7 @@ function exploreForest(v: Point) {
 function lostMission() {
   progress.show(
     jobs[data.active].name,
+    squad ? squad.heading + " · Начни этот этап заново. Предыдущие этапы сохранены." :
     chasing() ? "Вор скрылся! Перехвати его рывком на повороте." :
     delivery() ? (cargo <= 0 ? "Тележка разбита!" : "Бобруто устал!") + " Повтори оборону без погони." :
     data.active === 0
@@ -624,6 +670,7 @@ main.onpointerdown = (e) => {
   let p = pos(e);
   if (stage === -2 && town.pointer(p.x, p.y)) return;
   if (p.y < 101 && p.x > 1160) return pause();
+  if (squad?.buttonHit(p)) return signal();
   main.setPointerCapture(e.pointerId);
   const idx = buttons.findIndex(([x, y, r]) => dist(p, { x, y }) < r + 9);
   if (stage !== -2 && idx >= 0) pointers.set(e.pointerId, acts[idx]);
@@ -648,6 +695,7 @@ window.onkeydown = (e) => {
     if (["Space", "Enter"].includes(e.code)) e.preventDefault();
     return;
   }
+  if (squad && e.code === "KeyE" && !screen.childElementCount && !e.repeat) return signal();
   if (e.code === "Escape") pause();
   else if (!screen.childElementCount) keys.add(e.code);
 };
@@ -657,6 +705,7 @@ const held = (s: string) =>
   keys.has(s) || Array.from(pointers.values()).includes(s);
 function hurt(n: number) {
   if (inv > 0) return;
+  if (squad?.shield) { squad.shield = false; inv = .72; beep(540); return; }
   hp -= n;
   if (beforeTrial) hitsTaken++;
   inv = 0.72;
@@ -696,6 +745,7 @@ function hurt(n: number) {
   }
 }
 function hit(d: Doll, n: number) {
+  if (squad?.first && squad.needCall && d.type==="dummy") return;
   d.hp -= n * (power > 0 ? 2 : 1);
   d.hit = 0.11;
   rage = Math.min(100, rage + 4);
@@ -726,7 +776,7 @@ function tick(dt: number) {
     stick.y + Number(held("KeyS")) - Number(held("KeyW")),
   );
   const target = chasing() ? thief(elapsed) : stage === forestStage ? forestTarget(v) : enemies.reduce<Point>((a,b) =>
-    dist(player, a) < dist(player, b) ? a : b, knots() ? ropes[cut] : enemies[0]);
+    dist(player, a) < dist(player, b) ? a : b, knots() ? ropes[cut] : enemies[0] ?? {x:player.x+dir,y:player.y});
   let aim = unit(target.x - player.x, target.y - player.y);
   dir = aim.x < 0 ? -1 : 1;
   if (held("Space") && cooldown[2] <= 0) {
@@ -857,6 +907,14 @@ function tick(dt: number) {
   });
   if (stage === forestStage) {
     glades[glade].foes = enemies;
+  } else if (squad) {
+    if (squad.boss && !enemies.length) return next();
+    if (squad.update(dt, enemies)) return advanceTeam();
+    if (squad.boss) {
+      enemies[0].hit -= dt;
+      squad.tickBoss(dt, enemies[0], player, hurt, retreatChoice);
+      return;
+    }
   } else if (!enemies.length && !knots()) return next();
   for (let d of enemies) {
     d.hit -= dt;
@@ -875,7 +933,7 @@ function tick(dt: number) {
       if (other !== d && dist(d, other) < 75)
         move(d, unit(d.x - other.x, d.y - other.y), dt * 85);
     const raider = delivery() && !d.bow;
-    const goal = raider ? cart : player;
+    const goal = raider ? cart : squad?.goal(d,player) ?? player;
     let near = dist(goal, d),
       toward = unit(goal.x - d.x, goal.y - d.y),
       fast = d.boss && d.hp <= d.max / 2;
@@ -953,6 +1011,7 @@ function draw() {
     return;
   }
   if (stage === forestStage) drawForest(glade, glades[glade].items, !enemies.length, elapsed);
+  squad?.drawFloor(elapsed,enemies[0]);
   if (knots()) drawRopes(cut, elapsed);
   if (chasing()) drawThief(elapsed);
   else if (delivery()) drawCart(cargo);
@@ -977,7 +1036,8 @@ function draw() {
       }
     }
   for (let d of enemies) {
-    if (d.type === "rival")
+    if (d.type === "badger") squad!.drawBoss(d,player,elapsed);
+    else if (d.type === "rival")
       drawRival(d.x, d.y, d.strike, d.hit, elapsed, player.x);
     else if (isBeast(d.type)) {
       drawBeast(d, player, elapsed);
@@ -1060,13 +1120,15 @@ function draw() {
   if (stage === forestStage)
     task = "Лес · Поляна " + (glade + 1) + "/" + gladeCount + " · " +
       (enemies.some((d) => !asleep(d)) ? "Бой" : enemies.length ? "Здесь подозрительно тихо" : glade < gladeCount - 1 ? "Путь свободен" : "Лес затих");
+  if (squad) task = squad.heading + " · " + squad.task();
   if (beforeTrial && enemies.length) {
     const d = enemies[0];
     const phase = d.boss ? (d.hp <= d.max / 2 ? " II" : " I") : "";
     task = matchup().name + phase + " · " + Math.ceil(d.hp) + " ОЗ · " + Math.floor(elapsed) + " с";
   }
   if (main.ariaLabel !== task) main.ariaLabel = task;
-  label(timer > 0 ? notice : task, 741, 49, 28);
+  label(timer > 0 ? notice : task, 741, 49, squad ? 23 : 28);
+  squad?.drawButton(player);
   dot(1215, 53, 37, 37, "#142d40");
   box(1203, 39, 8, 28, "white");
   box(1219, 39, 8, 28, "white");
@@ -1108,7 +1170,7 @@ class Academy extends Phaser.Scene {
     this.surface = this.textures.createCanvas("world", 1280, 720)!;
     use(this.surface.getContext());
     this.add.image(640, 360, "world");
-    Promise.all([ready, villageReady]).then(entry === "#balance" ? labMenu : tour ? visit : menu);
+    Promise.all([ready, villageReady, teamReady]).then(entry === "#balance" ? labMenu : tour ? visit : menu);
   }
   update(_: number, ms: number) {
     const outside = stage === -2 && data.village.room === 0;
