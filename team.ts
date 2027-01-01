@@ -20,10 +20,10 @@ function onPath(p: Point, from: Point, to: Point, radius: number) {
   const t = Math.max(0, Math.min(1, ((p.x-from.x)*dx+(p.y-from.y)*dy)/(dx*dx+dy*dy || 1)));
   return Math.hypot(from.x+t*dx-p.x, from.y+t*dy-p.y) <= radius;
 }
-function ally(i: number, x: number, y: number, h: number) {
+export function ally(i: number, x: number, y: number, h: number) {
   c.drawImage(team, (i%3)*512, Math.floor(i/3)*512,512,512,x-h/2,y-h,h,h);
 }
-function badge(text: string, x: number, y: number, color = "#ffda79") {
+export function badge(text: string, x: number, y: number, color = "#ffda79") {
   const w = text.length*12+28;
   box(x-w/2,y-17,w,34,"#142338ed",13);
   label(text,x,y,20,color);

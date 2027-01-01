@@ -97,6 +97,7 @@ export function hero(
   turn = 0,
   clock = 0,
   katana = false,
+  commander = false,
 ) {
   c.save();
   c.translate(x, y);
@@ -151,6 +152,10 @@ export function hero(
     return;
   }
   sprite(i, 0.326);
+  if (commander) {
+    box(-18,-45,15,16,"#13394a",4,1);
+    label("◆",-10,-36,13,"#ffdb72");
+  }
   if (katana) {
     // Anchor the guard just beyond the paw in each atlas pose.
     const [gx,gy,angle] = [

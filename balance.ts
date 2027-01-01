@@ -1,11 +1,12 @@
 export const commander = "Барсунуки";
 export const bosses = {
+  ivao: { hp: 2600, windup: .95, fastWindup: .8, rest: 1.2, fastRest: 1, staff: 18, radius: 200, signal: 2.5 },
   badger: { hp: 2400, windup: 0.95, fastWindup: 0.75, rest: 1.2, fastRest: 1, ram: 18, sweep: 16, wave: 12 },
   boss: { hp: 1500, fastWindup: 0.7 },
   rival: { hp: 2000, fastWindup: 0.55 },
 };
 const opponents = [
-  "Страж академии", "Сэйро", "Манекен ближнего боя", "Манекен-стрелок", commander,
+  "Страж академии", "Сэйро", "Манекен ближнего боя", "Манекен-стрелок", commander, "Ивао",
 ];
 const gear = ["Подсумок", "Жилет", "Дубинка", "Катана"];
 const choice = { foe: 0, level: 5, phase: 0, group: 0, gear: [false, false, false, false] };
@@ -17,7 +18,7 @@ export function buildFighter() {
   const [hp, str, mana, speed] = [3, 2, 1, 0].map(n => Math.floor((points + n) / 4));
   return {
     level, hp, str, mana, speed,
-    won: level >= 6, awake: level >= 6, tail: level >= 4,
+    chunin: false, won: level >= 6, awake: level >= 6, tail: level >= 4,
     skills: [0, 2, 4, 1, 3, 5].slice(0, Math.max(0, level - 6)),
     stowed: [],
     katana: choice.gear[3],
@@ -31,11 +32,12 @@ export function matchup() {
   const { foe, phase, group } = choice;
   return {
     name: opponents[foe],
+    mentor: foe === 5,
     guardian: foe === 0,
-    second: (foe < 2 || foe === 4) && phase === 1,
+    second: (foe < 2 || foe >= 4) && phase === 1,
     melee: foe === 2,
     dummy: foe === 2 || foe === 3,
-    hp: foe === 4 ? bosses.badger.hp : foe < 2 ? (foe ? bosses.rival : bosses.boss).hp : 155 + 25 * group,
+    hp: foe === 5 ? bosses.ivao.hp : foe === 4 ? bosses.badger.hp : foe < 2 ? (foe ? bosses.rival : bosses.boss).hp : 155 + 25 * group,
   };
 }
 

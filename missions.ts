@@ -68,6 +68,7 @@ export const SIGNAL = 7, NIGHT = 8;
 export const KNOTS = 5, CART = 6, repeatXP = 20;
 export const newProgress = () => ({
   ...newForge(),
+  chunin: false, examStep: 0, examFirst: 0,
   active: -1,
   repeats: 0,
   cartReady: false,
@@ -194,11 +195,9 @@ export function missions(
       }
     }
     show(
-      "Бобруто · Генин " + p.level,
-      "Опыт " +
-        s.xp +
-        " / " +
-        (p.level - 5) * 100 +
+      "Бобруто · " + (p.chunin ? "Тюнин " : "Генин ") + p.level,
+      (p.chunin ? "◆ Знак командира · Глава 1 завершена<br>" : "") +
+        "Опыт " + s.xp + (p.level < 15 ? " / " + (p.level - 5) * 100 : "") +
         "　 •　 Здоровье " +
         maxHP() +
         "　 •　 Чакра " +

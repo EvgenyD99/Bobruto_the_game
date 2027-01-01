@@ -261,7 +261,7 @@ function ground(i: number) {
   return (grounds[i] = image);
 }
 
-function log(x: number, y: number, face: "" | "sleep" | "angry", spin: number, t: number) {
+export function log(x: number, y: number, face: "" | "sleep" | "angry", spin: number, t: number) {
   c.save();
   c.translate(x, y);
   dot(0, 0, 56, 11, "#1b2c1c66");
@@ -349,7 +349,7 @@ function bird(d: ForestFoe, side: number, t: number) {
   c.restore();
 }
 
-export function drawForest(glade: number, items: Item[], clear: boolean, t: number) {
+export function drawForest(glade: number, items: Item[], clear: boolean, t: number, exam = false) {
   c.drawImage(ground(glade), 0, 0);
   for (const p of perches[glade]) stump(p.x, p.y, 1);
   for (const { kind, x, y } of items) {
@@ -376,7 +376,7 @@ export function drawForest(glade: number, items: Item[], clear: boolean, t: numb
     dot(x + 20, y - 46 + Math.sin(t * 4 + x) * 3, 4, 4, "#fffbd2");
   }
   const sway = Math.sin(t * 5) * 6;
-  sign(118, 330, glade ? "← Назад" : "← Деревня", 0);
+  if (!exam) sign(118, 330, glade ? "← Назад" : "← Деревня", 0);
   if (clear && glade < gladeCount - 1) sign(1165, 330, "Дальше →", sway);
 }
 function sign(x: number, y: number, text: string, shift: number) {

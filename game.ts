@@ -1,3 +1,4 @@
+import { Exam } from "./exam";
 import { Squad, teamReady } from "./team";
 import { SIGNAL, NIGHT } from "./missions";
 import { asleep, beastTick, beastXP, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, noLoot, type Item, type Loot } from "./forest";
@@ -106,7 +107,7 @@ class Doll {
     this.hp = this.max = hp;
   }
   get boss() {
-    return this.type === "badger" || this.type === "boss" || this.type === "rival";
+    return this.type === "ivao" || this.type === "badger" || this.type === "boss" || this.type === "rival";
   }
   get bow() {
     return this.type === "bow";
@@ -123,7 +124,57 @@ const forestStage = 9;
 let glade = 0,
   glades: { foes: Doll[]; items: Item[] }[] = [];
 let squad: Squad | undefined;
+const examStage = 10;
+let exam: Exam | undefined;
+function examBrief() {
+  const step = data.examStep;
+  const back: [string, () => void] = ["В деревню", visit];
+  if (step < 3) return progress.show("I · Следопыт",
+    "Ивао · Найди три флага. Следуй за золотыми отпечатками, обходи ловушки. Время есть!<br>Двигайся джойстиком или WASD. Осмотр · E или кнопка справа.",
+    [["К флагу " + (step+1), () => start(examStage)], back]);
+  if (step < 5) {
+    const actions: [string, () => void][] = [];
+    function wave(order:number) {
+      if(step===3) data.examFirst=order;
+      save();
+      start(examStage);
+    }
+    const order = step===3 ? data.examFirst : 3-data.examFirst;
+    if(!order || order===1)
+      actions.push(["Сэйро, прикрой!", () => wave(1)]);
+    if(!order || order===2)
+      actions.push(["Кедрик, выноси!", () => wave(2)]);
+    return progress.show("II · Два дела сразу",
+      (actions.length===2 ? "Выбери порядок." : step===4 ? "Первая цель зачтена!" : "Продолжим!") +
+      " Отдай приказ в бою · E или портрет.<br>Сэйро отвлечёт стрелка на 3 с. Беги вправо со свитком.<br>Кедрик вынесет раненого. Отгони кукол от носилок.",
+      [...actions, back]);
+  }
+  progress.show("III · Испытание наставника",
+    "Ивао · Уходи из сектора посоха и с линий веера.<br><b>📜 Свиток над головой</b> — встань в круг или позови Сэйро! Сначала попробуем без спешки.",
+    [["Бой с Ивао", () => start(examStage)], back]);
+}
+function credit() {
+  data.examStep++;
+  save();
+  beep(880);
+  if (data.examStep<3) start(examStage);
+  else examBrief();
+}
+function graduate() {
+  if (beforeTrial) return trialReport("Победа");
+  const repeat = data.chunin;
+  data.chunin = true;
+  data.level = Math.max(16,data.level);
+  data.examStep = data.examFirst = 0;
+  save();
+  progress.show("Глава 1 завершена", "Ивао · Ты видишь всю команду. Веди, тюнин!<br>" +
+    (repeat ? "Повтор пройден · награды уже получены" :
+    "Тюнин · Ур. 16 · ◆ Знак командира и нашивка<br>В профиле тебя ждёт улучшение."),
+    [["Персонаж", () => { visit(); progress.profile(); }], ["В деревню", visit]]);
+}
+
 function signal() {
+  if (exam?.signal()) beep(810);
   if (squad?.signal(player, enemies)) beep(810);
 }
 function advanceTeam() {
@@ -212,7 +263,7 @@ function panel(
     };
   }
 }
-const rank = () => (data.won ? "Генин" : "Ученик") + "  •  Ур. " + data.level;
+const rank = () => (data.chunin ? "Тюнин" : data.won ? "Генин" : "Ученик") + "  •  Ур. " + data.level;
 const expand = document.querySelector<HTMLButtonElement>("#expand")!;
 const installed = matchMedia(
   "(display-mode: standalone), (display-mode: fullscreen)",
@@ -259,10 +310,12 @@ const town = village(
   progress,
   () => start(8),
   () => start(forestStage),
+  examBrief,
   tour ? labMenu : undefined,
 );
 function visit() {
   squad = undefined;
+  exam = undefined;
   stage = -2;
   if (navigator.maxTouchPoints && document.fullscreenEnabled)
     void fullscreen(false);
@@ -273,14 +326,15 @@ window.addEventListener("pagehide", () => {
 });
 function menu() {
   squad = undefined;
+  exam = undefined;
   stage = -1;
   panel(
     "<small>ДЕРЕВНЯ СКРЫТОЙ ПЛОТИНЫ</small><h1>БОБРУТО</h1><h2>ПУТЬ НИНДЗЯ</h2>",
     rank() +
       (data.won
-        ? "<br>Глава 1 · Путь генина"
+        ? data.chunin ? "<br>Глава 1 завершена" : "<br>Глава 1 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.5.0",
+      " · v0.6.0",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -314,6 +368,7 @@ let beforeTrial: typeof data | undefined;
 let hitsTaken = 0;
 function labMenu() {
   squad = undefined;
+  exam = undefined;
   if (!tour) return;
   if (beforeTrial) Object.assign(data, beforeTrial);
   beforeTrial = undefined;
@@ -330,11 +385,12 @@ function trial() {
   Object.assign(data, buildFighter(), { charm: null });
   const f = matchup();
   elapsed = kills = hitsTaken = 0;
-  start(f.guardian ? bossStage : 8);
+  start(f.mentor ? examStage : f.guardian ? bossStage : 8);
   if (f.dummy) enemies = [new Doll(900, 400, f.melee ? "melee" : "bow", f.hp)];
   if (f.second) {
     enemies[0].hp /= 2;
     if (squad) squad.phase2 = true;
+    if (exam) exam.phase2 = true;
   }
   if (navigator.maxTouchPoints && document.fullscreenEnabled && !document.fullscreenElement)
     void fullscreen(false);
@@ -367,6 +423,9 @@ function ramen(): [string, () => void][] {
 function pause() {
   if (beforeTrial && !screen.childElementCount) return trialReport("Пауза", true);
   if (stage === -2 && !screen.childElementCount) return town.pause();
+  if (exam && !screen.childElementCount)
+    return progress.show("Право вести", "Зачёты сохранятся. После выхода текущий этап начнётся заново.",
+      [["Продолжить", () => {}], ...(!exam.trail ? ramen() : []), ["В деревню", visit]]);
   if (stage === 8 && !screen.childElementCount) {
     const food = data.active !== 0 ? ramen() : [];
     return progress.show(
@@ -407,6 +466,7 @@ const tasks = [
 ];
 function start(n: number, round = 0) {
   squad = undefined;
+  exam = undefined;
   pack = round;
   stage = n;
   shots = [];
@@ -420,7 +480,7 @@ function start(n: number, round = 0) {
     }
     elapsed = kills = 0;
   }
-  if (n === 0 || n === bossStage || n === forestStage || (n === 8 && !round)) {
+  if (n === 0 || n === examStage || n === bossStage || n === forestStage || (n === 8 && !round)) {
     hp = maxHP();
     chakra = maxMP();
     walk = rage = power = inv = spin = combo = 0;
@@ -429,6 +489,15 @@ function start(n: number, round = 0) {
     cooldown.fill(0);
   }
   Object.assign(player, { x: 380, y: 400 });
+  if (n === examStage) {
+    elapsed = kills = 0;
+    exam = new Exam(beforeTrial ? 5 : data.examStep,data.examFirst);
+    Object.assign(player,{x:330,y:410});
+    if (exam.duel) enemies = [new Doll(820,410,"ivao",bosses.ivao.hp)];
+    else if (exam.carry) enemies = [new Doll(800,280,"bow",100)];
+    else if (!exam.trail) enemies = [new Doll(710,385,"melee",145),new Doll(820,480,"melee",145)];
+    return;
+  }
   if (n === forestStage) {
     elapsed = kills = 0;
     glades = Array.from({ length: gladeCount }, (_, i) => ({
@@ -606,8 +675,8 @@ function next() {
     data.level = Math.max(6, data.level);
     save();
     panel(
-      "<h2>Экзамен сдан! Ты генин!</h2>",
-      "Повязка твоя! Катана ждёт в рюкзаке. Грызть её запрещено.<br>Ур. 6 · " +
+      data.chunin ? "<h2>Академия пройдена повторно</h2>" : "<h2>Экзамен сдан! Ты генин!</h2>",
+      (data.chunin ? rank() + " · " : "Повязка твоя! Катана ждёт в рюкзаке. Грызть её запрещено.<br>Ур. 6 · ") +
         kills +
         " кукол · " +
         Math.floor(elapsed) +
@@ -670,6 +739,7 @@ main.onpointerdown = (e) => {
   let p = pos(e);
   if (stage === -2 && town.pointer(p.x, p.y)) return;
   if (p.y < 101 && p.x > 1160) return pause();
+  if (exam?.button && p.x>=975 && p.x<=1257 && p.y>=105 && p.y<=189) return signal();
   if (squad?.buttonHit(p)) return signal();
   main.setPointerCapture(e.pointerId);
   const idx = buttons.findIndex(([x, y, r]) => dist(p, { x, y }) < r + 9);
@@ -695,7 +765,7 @@ window.onkeydown = (e) => {
     if (["Space", "Enter"].includes(e.code)) e.preventDefault();
     return;
   }
-  if (squad && e.code === "KeyE" && !screen.childElementCount && !e.repeat) return signal();
+  if ((squad || exam) && e.code === "KeyE" && !screen.childElementCount && !e.repeat) return signal();
   if (e.code === "Escape") pause();
   else if (!screen.childElementCount) keys.add(e.code);
 };
@@ -713,6 +783,8 @@ function hurt(n: number) {
   beep(102);
   if (hp <= 0) {
     if (beforeTrial) return trialReport("Поражение");
+    if (exam) return progress.show("Ещё попытка", "Ивао · Зачёты на месте. Попробуем ещё раз?",
+      [["Повторить", () => start(examStage)], ["В деревню", visit]]);
     if (stage === 8) return lostMission();
     if (stage === forestStage)
       return progress.show("Лес победил", "Бобруто проснулся на опушке. Собранное осталось в рюкзаке.", [
@@ -747,6 +819,8 @@ function hurt(n: number) {
 function hit(d: Doll, n: number) {
   if (squad?.first && squad.needCall && d.type==="dummy") return;
   d.hp -= n * (power > 0 ? 2 : 1);
+  // Keep the mentor present until the pending attack and practice signal finish.
+  if (exam?.duel && !exam.phase2) d.hp = Math.max(bosses.ivao.hp/2,d.hp);
   d.hit = 0.11;
   rage = Math.min(100, rage + 4);
   beep(310);
@@ -757,6 +831,7 @@ function forestTarget(v: Point): Point {
   return seen[0] ?? { x: player.x + (v.x || (v.y ? 0.01 * dir : dir)), y: player.y + v.y };
 }
 function tick(dt: number) {
+  if (exam?.lesson) return;
   elapsed += dt;
   const archery = stage === 8 && data.active === 0;
   if (archery) {
@@ -797,6 +872,7 @@ function tick(dt: number) {
     dash > 0 ? velocity : v,
     dt * (dash > 0 ? 900 : 230 * (1 + data.speed * 0.15)),
   );
+  if (exam?.trail) { if (exam.fork(player)) credit(); return; }
   if (stage === forestStage && exploreForest(dash > 0 ? velocity : v)) return;
   if (chasing()) {
     if (dist(player, target) < 70) {
@@ -871,7 +947,7 @@ function tick(dt: number) {
   }
   if (
     data.awake &&
-    (stage === bossStage || stage === forestStage || (stage === 8 && !archery)) &&
+    (stage === bossStage || exam || stage === forestStage || (stage === 8 && !archery)) &&
     rage >= 100 &&
     held("KeyR") &&
     power <= 0
@@ -907,6 +983,16 @@ function tick(dt: number) {
   });
   if (stage === forestStage) {
     glades[glade].foes = enemies;
+  } else if (exam) {
+    if (exam.duel) {
+      if (!enemies.length) return graduate();
+      const d = enemies[0];
+      d.hit -= dt;
+      exam.tick(dt,d,player,hurt,v => shots.push({x:d.x,y:d.y,v,enemy:true}),beep);
+      if (exam.lesson) clear();
+      return;
+    }
+    if (exam.wave(dt,player,enemies)) return credit();
   } else if (squad) {
     if (squad.boss && !enemies.length) return next();
     if (squad.update(dt, enemies)) return advanceTeam();
@@ -933,7 +1019,8 @@ function tick(dt: number) {
       if (other !== d && dist(d, other) < 75)
         move(d, unit(d.x - other.x, d.y - other.y), dt * 85);
     const raider = delivery() && !d.bow;
-    const goal = raider ? cart : squad?.goal(d,player) ?? player;
+    if (exam && d.bow && exam.cover>0) { d.warn=0; d.wait=.5; continue; }
+    const goal = raider ? cart : exam && !d.bow && dist(player,d)>115 ? exam.stretcher : squad?.goal(d,player) ?? player;
     let near = dist(goal, d),
       toward = unit(goal.x - d.x, goal.y - d.y),
       fast = d.boss && d.hp <= d.max / 2;
@@ -1007,10 +1094,11 @@ function radius(d: Doll) {
 function draw() {
   c.drawImage(ground, 0, 0);
   if (stage < 0) {
-    hero(950, 627, 4.75, 0, 0, data.won, false, false, 0, 0, data.katana);
+    hero(950, 627, 4.75, 0, 0, data.won, false, false, 0, 0, data.katana, data.chunin);
     return;
   }
   if (stage === forestStage) drawForest(glade, glades[glade].items, !enemies.length, elapsed);
+  exam?.floor(elapsed,player,enemies[0]);
   squad?.drawFloor(elapsed,enemies[0]);
   if (knots()) drawRopes(cut, elapsed);
   if (chasing()) drawThief(elapsed);
@@ -1036,7 +1124,8 @@ function draw() {
       }
     }
   for (let d of enemies) {
-    if (d.type === "badger") squad!.drawBoss(d,player,elapsed);
+    if (d.type === "ivao") exam!.mentor(d,elapsed);
+    else if (d.type === "badger") squad!.drawBoss(d,player,elapsed);
     else if (d.type === "rival")
       drawRival(d.x, d.y, d.strike, d.hit, elapsed, player.x);
     else if (isBeast(d.type)) {
@@ -1068,7 +1157,7 @@ function draw() {
     cooldown[1] > 0.5,
     turn,
     elapsed,
-    data.katana,
+    data.katana, data.chunin,
   );
   c.globalAlpha = 1;
   for (let s of shots) {
@@ -1121,14 +1210,16 @@ function draw() {
     task = "Лес · Поляна " + (glade + 1) + "/" + gladeCount + " · " +
       (enemies.some((d) => !asleep(d)) ? "Бой" : enemies.length ? "Здесь подозрительно тихо" : glade < gladeCount - 1 ? "Путь свободен" : "Лес затих");
   if (squad) task = squad.heading + " · " + squad.task();
-  if (beforeTrial && enemies.length) {
+  if (exam) task = exam.task() + (beforeTrial && enemies.length ? " · " + Math.ceil(enemies[0].hp) + " ОЗ" : "");
+  if (beforeTrial && enemies.length && !exam) {
     const d = enemies[0];
     const phase = d.boss ? (d.hp <= d.max / 2 ? " II" : " I") : "";
     task = matchup().name + phase + " · " + Math.ceil(d.hp) + " ОЗ · " + Math.floor(elapsed) + " с";
   }
   if (main.ariaLabel !== task) main.ariaLabel = task;
-  label(timer > 0 ? notice : task, 741, 49, squad ? 23 : 28);
+  label(timer > 0 ? notice : task, 741, 49, squad || exam ? 23 : 28);
   squad?.drawButton(player);
+  exam?.drawButton();
   dot(1215, 53, 37, 37, "#142d40");
   box(1203, 39, 8, 28, "white");
   box(1219, 39, 8, 28, "white");
@@ -1139,10 +1230,10 @@ function draw() {
   dot(146 + stick.x * 57, 565 + stick.y * 57, 42, 42, "#ffefe3ad");
   buttons.forEach(([bx, by, r], i) => {
     if (
-      (chasing() && i !== 2) ||
+      ((chasing() || exam?.trail) && i !== 2) ||
       (stage === 8 && data.active === 0 && [0, 3, 4].includes(i)) ||
       (i === 3 && !data.tail) ||
-      (i === 4 && (!data.awake || (stage !== bossStage && stage !== 8 && stage !== forestStage)))
+      (i === 4 && (!data.awake || (stage !== bossStage && stage !== 8 && !exam && stage !== forestStage)))
     )
       return;
     const disabled =

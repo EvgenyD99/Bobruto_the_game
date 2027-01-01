@@ -1,0 +1,246 @@
+import { box, c, dot, label } from "./art";
+import { bosses } from "./balance";
+import { drawForest, log } from "./forest";
+import { ally, badge } from "./team";
+
+type Point = { x: number; y: number };
+type Enemy = Point & { hp: number; hit: number };
+const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x,a.y-b.y);
+const ivao = bosses.ivao;
+const scroll = { x: 360, y: 310 };
+const lanes = [270,410,550];
+const safe = [0,2,1];
+const hints = ["Ищи следы лап. Берегись верёвок!", "На перекрёстке следуй за золотыми лапами.", "Обойди соню и верёвку по следам."];
+const fan = [-1,0,1].map(n => n*Math.PI/9);
+function line(x:number,y:number,u:number,v:number,color:string,w:number) {
+  c.beginPath(); c.moveTo(x,y); c.lineTo(u,v);
+  c.strokeStyle=color; c.lineWidth=w; c.stroke();
+}
+function parchment(x:number,y:number) {
+  box(x-21,y-14,42,28,"#ffeda7",4,3);
+  for(const a of [-20,20]) box(x+a-4,y-18,8,36,"#ea9634",3,2);
+  dot(x,y,8,8,"#bf3924");
+}
+function ring(p:Point,r:number,lit:boolean) {
+  dot(p.x,p.y,r,r,lit?"#fed03966":"#51ffe04a");
+  c.strokeStyle=lit?"#ffdb54":"#bcfff0"; c.lineWidth=5; c.stroke();
+}
+export class Exam {
+  trail: boolean;
+  duel: boolean;
+  carry: boolean;
+  errors=0;
+  inspect=false;
+  guide=false;
+  called=false;
+  cover=0;
+  cooldown=0;
+  work=0;
+  blocked=false;
+  phase2=false;
+  lesson=false;
+  action=0;
+  wind=0;
+  angle=Math.PI;
+  rest=.8;
+  stun=0;
+  flash=0;
+  miss=0;
+  constructor(public step:number, first:number) {
+    this.trail=step<3;
+    this.duel=step===5;
+    this.carry=step===3 ? first===1 : step===4 && first===2;
+  }
+  get stretcher() { return {x:480+this.work*140,y:410}; }
+  get threat() { return this.lesson || (this.wind>0 && this.kind===2); }
+  get kind() { return this.phase2 ? this.action%3 : this.action%2; }
+  get button() {
+    if(this.trail) return this.errors>=2 ? "Покажи путь" : "Осмотреть";
+    if(this.duel) return this.threat ? "Прикрой!" : "";
+    if(this.carry) return this.cover>0 ? "Беги! "+this.cover.toFixed(1) : this.cooldown>0 ? "Жди "+Math.ceil(this.cooldown) : "Прикрой!";
+    return this.called ? (this.blocked?"Помеха!":"Выношу!") : "Выноси!";
+  }
+  signal() {
+    if(this.trail) {
+      this.inspect=true;
+      if(this.errors>=2) this.guide=true;
+    } else if(this.duel) {
+      if(!this.threat) return false;
+      this.intercept();
+    } else {
+      if(this.carry) {
+        if(this.cover>0 || this.cooldown>0) return false;
+        this.cover=3;
+      }
+      this.called=true;
+    }
+    return true;
+  }
+  fork(p:Point) {
+    if(p.x<705) return false;
+    const lane=lanes.findIndex(y=>Math.abs(p.y-y)<=65);
+    if(lane!==safe[this.step]) {
+      this.errors++;
+      this.inspect=true;
+      Object.assign(p,{x:330,y:410});
+    }
+    return p.x>=895;
+  }
+  wave(dt:number,p:Point,enemies:Point[]) {
+    if(this.cover>0) {
+      this.cover-=dt;
+      if(this.cover<=0) this.cooldown=9;
+    } else this.cooldown-=dt;
+    if(this.carry) return this.called && distance(p,{x:965,y:410})<=80;
+    this.blocked=enemies.some(d=>distance(d,this.stretcher)<135);
+    if(this.called && !this.blocked) this.work+=dt;
+    return this.work>=3;
+  }
+  intercept() {
+    if(!this.lesson) this.action++;
+    this.lesson=false;
+    this.wind=0;
+    this.stun=2;
+    this.rest=0;
+  }
+  tick(dt:number,d:Enemy,p:Point,hurt:(n:number)=>void,shoot:(v:Point)=>void,beep:(f:number)=>void) {
+    this.flash-=dt;
+    this.miss-=dt;
+    if(!this.phase2 && d.hp<=ivao.hp/2 && this.wind<=0) {
+      this.phase2=this.lesson=true;
+      this.action=0;
+      beep(980);
+      return;
+    }
+    if(this.stun>0) { this.stun-=dt; return; }
+    if(this.wind>0) {
+      this.wind-=dt;
+      if(this.wind>0) return;
+      if(this.kind===2) {
+        if(distance(p,scroll)<=80) { this.intercept(); beep(810); return; }
+        d.x=p.x<640?970:310; d.y=445;
+        this.miss=1;
+      } else if(this.kind===0) {
+        const angle=Math.atan2(p.y-d.y,p.x-d.x);
+        if(distance(d,p)<=ivao.radius && Math.cos(angle-this.angle)>=.5) hurt(ivao.staff);
+      } else {
+        for(const a of fan) shoot({x:Math.cos(this.angle+a),y:Math.sin(this.angle+a)});
+      }
+      this.flash=.28;
+      this.action++;
+      this.rest=this.phase2?ivao.fastRest:ivao.rest;
+      return;
+    }
+    if(this.rest>0) { this.rest-=dt; return; }
+    this.angle=Math.atan2(p.y-d.y,p.x-d.x);
+    if(this.kind===0 && distance(p,d)>150) {
+      d.x+=Math.cos(this.angle)*dt*245;
+      d.y+=Math.sin(this.angle)*dt*245;
+      return;
+    }
+    this.wind=this.kind===2?ivao.signal:this.phase2?ivao.fastWindup:ivao.windup;
+    if(this.kind===2) beep(980);
+  }
+  task() {
+    if(this.trail) return "Следопыт · "+(this.step+1)+"/3 · "+(this.guide?"Иди к светлому флагу":this.inspect?hints[this.step]:"Доберись до флага по следам");
+    if(!this.duel) return (this.step===3?"1/2":"2/2")+" · "+(this.carry?
+      (this.called?"Неси свиток в круг справа":"Позови Сэйро и доставь свиток"):
+      (!this.called?"Дай Кедрику приказ":"Защити носилки · "+Math.min(100,Math.floor(this.work*100/3))+"%"));
+    const cue=this.lesson?"Проба без таймера · прикажи Сэйро":this.threat?"Свиток! Встань в круг или зови Сэйро":
+      this.stun>0?"Перехват! Атакуй":this.miss>0?"Ивао сменил позицию":this.wind>0?(this.kind?"Веер":"Посох"):"Следи за жестом";
+    return (this.phase2?"Ивао II":"Ивао I")+" · "+cue;
+  }
+  drawTrail(t:number) {
+    drawForest(this.step,[],false,t,true);
+    for(const [i,y] of lanes.entries()) {
+      const good=i===safe[this.step];
+      const lit=this.guide && good;
+      line(330,410,700,y,lit?"#9cffe8aa":"#f2cd8955",84);
+      line(700,y,930,y,lit?"#9cffe8aa":"#f2cd8955",84);
+      dot(925,y,45,17,lit?"#7ffff5":"#ffe691");
+      box(920,y-73,9,78,"#643d26",4,2);
+      box(929,y-71,67,43,lit?"#0acaa0":"#c63728",5,3);
+      label("✦",960,y-49,30);
+      if(!good) {
+        if(this.step===2 && i===0) {
+          log(744,y,"sleep",0,t); label("Z z",746,y-67,24);
+        } else {
+          for(const j of [-44,44]) box(733,y+j-26,12,43,"#87482a",4,3);
+          line(739,y-59,739,y+32,"#552828",8);
+          line(739,y-59,739,y+32,this.inspect?"#ff3e37":"#ffc071",4);
+        }
+        if(this.inspect) badge("!",793,y-28,"#ff9b80");
+      }
+    }
+    for(let i=0;i<10;i++) {
+      const x=385+i*49, f=Math.min(1,(x-330)/370);
+      const paw=(y:number,color:string)=>{
+        dot(x,y,9,11,color,2);
+        for(const j of [-1,0,1]) dot(x+16-Math.abs(j)*3,y+j*10,4,4,color,1);
+      };
+      if(this.step===1) paw(550-f*280,"#a38364");
+      paw(410+(lanes[safe[this.step]]-410)*f+(i%2?10:-10),"#ffe07d");
+    }
+    if(this.errors) badge(this.guide?"Светлая тропа ведёт к флагу":"Смотри под лапы! Попробуй ещё раз",610,157);
+  }
+  floor(t:number,p:Point,d?:Enemy) {
+    if(this.trail) return this.drawTrail(t);
+    if(this.duel) {
+      if(!d) return;
+      if(this.phase2) {
+        ring(scroll,80,this.threat);
+        parchment(scroll.x,scroll.y-8);
+        if(this.threat) {
+          line(d.x,d.y-38,scroll.x,scroll.y,"#ffbd39",6);
+          badge(this.lesson?"E · Прикрой!":this.wind.toFixed(1)+" с",scroll.x,210);
+        }
+        if(this.stun>0) ally(3,302,325,118);
+      }
+      if(this.wind>0 && this.kind!==2) {
+        c.save(); c.translate(d.x,d.y); c.rotate(this.angle);
+        if(this.kind===0) {
+          c.beginPath(); c.moveTo(0,0); c.arc(0,0,ivao.radius,-Math.PI/3,Math.PI/3); c.closePath();
+          c.fillStyle="#ef163d66"; c.fill(); c.lineWidth=4; c.strokeStyle="#d31a2b"; c.stroke();
+        } else for(const a of fan) line(0,0,1250*Math.cos(a),1250*Math.sin(a),"#ed202ba8",9);
+        c.restore();
+      }
+    } else if(this.carry) {
+      ring({x:965,y:410},80,this.called);
+      badge("Свиток",965,305);
+      ally(3,this.cover>0?680:300,304,126);
+      ally(2,340,585,110);
+      parchment(p.x,p.y-126);
+    } else {
+      ally(3,320,290,116); parchment(340,250);
+      const {x,y}=this.stretcher;
+      ring(this.stretcher,135,this.blocked);
+      ally(2,x-65,y,114);
+      box(x-65,y-22,140,24,"#558774",8,3);
+      box(x-35,y-45,89,29,"#d6924c",12,3);
+      dot(x-34,y-35,19,19,"#ffc885",3);
+      label("+",x+16,y-30,30,"#ae2419");
+      badge(this.blocked?"Отгони кукол!":"Носилки",x,y+53);
+    }
+  }
+  mentor(d:Enemy,t:number) {
+    dot(d.x,d.y,58,14,"#43282766");
+    c.save(); c.translate(d.x,d.y+8+Math.sin(t*5)*3);
+    c.scale(this.angle>Math.PI/2 || this.angle< -Math.PI/2?1:-1,1);
+    if(d.hit>0) c.filter="brightness(1.7)";
+    ally(0,0,0,168);
+    c.translate(-43,-69);
+    c.rotate(this.flash>0?-1.35:this.wind>0 ? .52 : 0);
+    line(0,61,0,-103,"#472333",13); line(0,61,0,-103,"#d99949",7);
+    box(-6,-94,12,18,"#ffe789",3);
+    c.restore();
+    if(this.stun>0) badge("✦ "+this.stun.toFixed(1),d.x,d.y-171);
+    else if(this.threat) parchment(d.x,d.y-174);
+  }
+  drawButton() {
+    if(!this.button) return;
+    box(975,105,282,84,"#142338ed",19);
+    if(this.threat) { c.strokeStyle="#ffcf54"; c.lineWidth=5; c.stroke(); }
+    if(!this.trail) ally(this.duel||this.carry?3:2,1016,186,78);
+    label("E · "+this.button,this.trail?1116:1153,147,23,"#ffe478");
+  }
+}

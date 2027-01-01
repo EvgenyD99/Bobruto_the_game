@@ -39,10 +39,11 @@ export function village(
   panel: (title: string, body: string, options: Option[]) => void,
   menu: () => void,
   exam: () => void,
-  player: { active: number; done: number[]; level: number; katana: boolean; cartReady: boolean },
+  player: { chunin: boolean; examStep: number; active: number; done: number[]; level: number; katana: boolean; cartReady: boolean },
   progress: ReturnType<typeof missions>,
   fight: () => void,
   forest: () => void,
+  beginExam: () => void,
   lab?: () => void,
 ) {
   const screen = document.querySelector<HTMLElement>("#screen")!;
@@ -276,10 +277,11 @@ export function village(
     () =>
       say(
         "Ивао",
-        "Хочешь повторить экзамен? Новая попытка заменит сохранённый реванш. Твоё звание и дела в деревне сохранятся.",
+        "Готов вести команду? Или повторим выпускной? Повтор академии заменит реванш со Стражем.",
         0,
         [
-          ["Сдать заново", exam],
+          ["Экзамен на тюнина", desk],
+          ["Повторить академию", exam],
           ["Остаться", close],
         ],
       ),
@@ -498,6 +500,20 @@ export function village(
           job.xp + " опыта · " + job.loot) + "</b><br>Подойди и нажми E или кнопку действия",
         [...opts, ["К доске", board]]);
   }
+  function desk() {
+    path = [];
+    const ready = player.level >= 15 && progress.obtained(NIGHT);
+    const next = [KNOTS, CART, SIGNAL, NIGHT].find(i => !progress.obtained(i))
+      ?? jobs.findIndex((_,i) => !progress.obtained(i));
+    const actions: Option[] = ready
+      ? [[player.examStep ? "Продолжить экзамен" : player.chunin ? "Повторить экзамен" : "К испытаниям", beginExam]]
+      : [["К заданию · " + jobs[Math.max(0,next)].name, () => brief(Math.max(0,next))]];
+    progress.show("Право вести", (player.level >= 15 ? "✓ Уровень 15 или выше" : "До уровня 15 осталось опыта · " + Math.max(0,900-s.xp)) +
+      "<br>" + (progress.obtained(NIGHT) ? "✓ Рекомендация Ивао" : "Нужна рекомендация за «Ночную смену у шлюза»") +
+      (player.chunin ? "<br>◆ Глава 1 завершена · повтор без наград" : "") +
+      (ready ? "<br>Флаги · " + Math.min(player.examStep,3) + "/3　 Цели команды · " + Math.max(0,player.examStep-3) + "/2　 Дуэль" : ""),
+      [...actions, ["Закрыть", close]]);
+  }
   function journal() {
     path = [];
     progress.show(
@@ -513,6 +529,7 @@ export function village(
         s.ramen + "<br>" + progress.lesson() + (progress.obtained(NIGHT) ? " · Рекомендация Ивао ✓" : ""),
       [
         ["Доска заданий", board],
+        ["Экзамен на тюнина", desk],
         ["Достижения", () => progress.achievements(journal)],
         ["Бестиарий", () => progress.bestiary(journal)],
         ["Кузница", workshop],
@@ -604,7 +621,7 @@ export function village(
     path = [];
     panel(
       "<h2>" + names[s.room] + "</h2>",
-      "Генин · Ур. " + player.level + "<br>" + goalText(),
+      (player.chunin ? "Тюнин" : "Генин") + " · Ур. " + player.level + "<br>" + goalText(),
       [
         ["Продолжить", close],
         ["Журнал", journal],
@@ -791,7 +808,7 @@ export function village(
           y(s) - 3,
           s.room ? 90 : 64,
         );
-      hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, true, false, false, 0, 0, player.katana);
+      hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, true, false, false, 0, 0, player.katana, player.chunin);
     }
     const list = spots();
     if (s.room) drawPlayer();
