@@ -35,6 +35,9 @@
 .details button { padding:1.5cqh 5cqh }
 body:has(.pack) #expand { display:none }
 
-.slots button:nth-child(10) { grid-column: span 3; background:linear-gradient(115deg,#36305c,#255378); }
-.slots button:nth-child(10) svg { float:left; width:38%; height:100% }
-.slots button:nth-child(10) span { height:100%; font-size:3.5cqh }
+
+.plans { display:grid; grid-template-columns:1fr 1fr; gap:2cqh; margin-bottom:2cqh }
+.recipe { display:flex; flex-direction:column; align-items:center; background:linear-gradient(#335769,#11273e); border: .4cqh solid #bf9662; border-radius:2cqh; padding:2cqh }
+.recipe svg { height:14cqh; filter:drop-shadow(0 .8cqh .2cqh #132536) }
+.recipe strong { font:bold 4.5cqh Georgia,serif }
+.forge button:disabled { background:#39475a; color:#d5dce1; box-shadow:none; border-color:#758aa0; cursor:default }

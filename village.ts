@@ -499,6 +499,7 @@ export function village(
         ["Доска заданий", board],
         ["Достижения", () => progress.achievements(journal)],
         ["Бестиарий", () => progress.bestiary(journal)],
+        ["Кузница", () => progress.smith(journal)],
         ["Персонаж", progress.profile],
         ["Карта", map],
         ...(player.active >= 0

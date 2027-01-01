@@ -1,7 +1,8 @@
+import { recipes, effect, type Gear } from "./forge";
 import "./inventory.css";
 import type { Loot } from "./forest";
 
-type Loadout = {
+type Loadout = Gear & {
   done: number[];
   stowed: number[];
   won: boolean;
@@ -28,7 +29,10 @@ const icons = [
   '<rect fill="#9a5b31" x="5" y="33" width="46" height="18" rx="8"/><rect fill="#b06d3b" x="12" y="15" width="46" height="18" rx="8"/><path stroke="#6d3d24" d="M12 42h22M20 24h22"/><ellipse fill="#efc07b" cx="47" cy="42" rx="6" ry="9"/><ellipse fill="#efc07b" cx="54" cy="24" rx="6" ry="9"/>',
   '<path fill="#f5a623" d="M32 5Q35 20 47 32 57 47 43 56 32 62 21 56 7 47 17 32 29 20 32 5Z"/><path stroke="#fff0b0" stroke-width="5" fill="none" d="M22 40q-3 7 3 11"/>',
   '<path fill="#fff0d2" d="M24 33h16l3 24q-11 5-22 0Z"/><path fill="#c8402f" d="M5 36Q8 8 32 8t27 28q-27 8-54 0Z"/><g fill="#fff0d2" stroke="none"><circle cx="20" cy="25" r="4"/><circle cx="34" cy="18" r="4"/><circle cx="46" cy="29" r="4"/></g>',
+  '<path fill="none" stroke="#dc985e" stroke-width="5" d="M12 4l20 22L52 4"/><path fill="#d48b39" d="M14 31h36Q49 52 32 60 15 52 14 31Z"/><path fill="#74ad58" d="M10 33Q12 11 32 17 51 11 54 33Z"/><path stroke="#ffe3a2" d="M24 39l3 8"/>',
+  '<path fill="none" stroke="#dc985e" stroke-width="5" d="M12 4l20 22L52 4"/><path fill="#43cdde" stroke="#ffe394" d="M32 13Q70 58 32 60 0 58 32 13Z"/><path stroke="#edffff" fill="none" stroke-width="5" d="M28 34q-9 13 3 16"/>',
 ];
+export const charmIcon = (i: number) => icon(13 + i);
 const icon = (i: number) => `<svg aria-hidden="true" viewBox="0 0 64 64" stroke="#251f32" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${icons[i]}</svg>`;
 const slots = [2, 1, 0];
 const effects = [
@@ -42,28 +46,30 @@ const effects = [
   "В паузе боевого поручения восстанавливает до 40 здоровья.",
   "Пока хранится в запасе. Кот Моти уже почуял улов.",
   "Быстрая серия 16, 16, 28. Удар каждые 0,29 с. Дальность +25.",
-  "Из Леса Тысячи Пней. Пригодится будущей кузнице.",
-  "Липкая и душистая. Пригодится будущей кузнице.",
+  "Из Леса Тысячи Пней. Пригодится в кузнице.",
+  "Липкая и душистая. Пригодится в кузнице.",
   "Рамэндзо обещал придумать рецепт. Сырым не грызть.",
+  ...recipes.map(effect),
 ];
 
 export function inventory(p: Loadout, jobs: {name: string; loot: string}[], save: () => void,
   panel: (title: string, body: string, options: [string, () => void][]) => void,
   close: () => void) {
-  const names = ["Палка", "Футболка", "Сумка", ...slots.map(i => jobs[i].loot), "Повязка", "Рамен", "Рыба", "Катана", "Древесина", "Смола", "Гриб"];
+  const names = ["Палка", "Футболка", "Сумка", ...slots.map(i => jobs[i].loot), "Повязка", "Рамен", "Рыба", "Катана", "Древесина", "Смола", "Гриб", ...recipes.map(r => r.name)];
   const counts = [Number(p.won), p.village.ramen, p.done.includes(4) ? 5 : 0, 0, p.loot.wood, p.loot.resin, p.loot.mushroom];
-  const owned = (i: number) => i === 9 ? p.won : i < 3 || (i < 6 ? p.done.includes(slots[i-3]) : counts[i-6] > 0);
-  const worn = (i: number) => i === 9 ? p.katana : i === 0 && p.katana ? false : i < 6 ? equipped(p, slots[i%3]) === (i >= 3) : i === 6 && p.won;
+  const owned = (i: number) => i >= 13 ? p.crafted.includes(recipes[i-13].id) : i === 9 ? p.won : i < 3 || (i < 6 ? p.done.includes(slots[i-3]) : counts[i-6] > 0);
+  const worn = (i: number) => i >= 13 ? p.charm === recipes[i-13].id : i === 9 ? p.katana : i === 0 && p.katana ? false : i < 6 ? equipped(p, slots[i%3]) === (i >= 3) : i === 6 && p.won;
   function show(i: number) {
     const slot = slots[i%3];
-    const hint = i < 6 ? "Задание «" + jobs[slot].name + "»" :
+    const charm = recipes[i-13];
+    const hint = charm ? "В деревне открой Журнал → Кузница" : i < 6 ? "Задание «" + jobs[slot].name + "»" :
       ["Сдай выпускной экзамен", "Помоги Моти или повару", "Задание «Рыбалка по-бобриному»", "Сдай выпускной экзамен", "Ищи на полянах леса или победи Бревнобу", "Ищи на полянах леса или победи Шишкамару", "Растёт на полянах леса"][i-6];
-    const info = !owned(i) ? hint : worn(i) ? "Надето" : i < 6 || i === 9 ? "В рюкзаке" : "В запасе × " + counts[i-6];
+    const info = !owned(i) ? hint : worn(i) ? "Надето" : charm || i < 6 || i === 9 ? "В рюкзаке" : "В запасе × " + counts[i-6];
     const action = i >= 3 && worn(i) ? "Снять" : i%3 === 0 ? "Взять" : "Надеть";
     const grid = names.map((name,j) => `
       <button aria-label="${name}" aria-pressed="${i===j}" class="${owned(j) ? "" : "locked"}">
-      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 && j !== 9 ? "×"+counts[j-6] : ""}</b></button>`).join("");
-    const rarity = ["Обычное","Обычное","Обычное","Редкое","Необычное","Необычное","Знак деревни","Еда","Улов","Редкое","Ресурс","Ресурс","Ресурс"][i];
+      ${icon(j)}<span>${name}</span><b>${worn(j) ? "✓" : !owned(j) ? "?" : j >= 7 && j < 13 && j !== 9 ? "×"+counts[j-6] : ""}</b></button>`).join("");
+    const rarity = charm ? "Оберег · один на выбор" : ["Обычное","Обычное","Обычное","Редкое","Необычное","Необычное","Знак деревни","Еда","Улов","Редкое","Ресурс","Ресурс","Ресурс"][i];
     panel('<h2>Инвентарь</h2>', "", [["Закрыть", close]]);
     const root = document.querySelector<HTMLElement>("#screen section")!;
     root.className = "pack";
@@ -74,10 +80,16 @@ export function inventory(p: Loadout, jobs: {name: string; loot: string}[], save
     root.querySelectorAll<HTMLButtonElement>(".slots button").forEach((btn,j) => {
       btn.onclick = () => show(j);
     });
-    if ((i < 6 || i === 9) && owned(i) && (i >= 3 || !worn(i))) {
+    if ((charm || i < 6 || i === 9) && owned(i) && (i >= 3 || !worn(i))) {
       const btn = document.createElement("button");
       btn.textContent = action;
       btn.onclick = () => {
+        if (charm) {
+          p.charm = worn(i) ? null : charm.id;
+          save();
+          show(i);
+          return;
+        }
         const selectReward = i >= 3 && i < 6 && !worn(i);
         if (slot === 2) p.katana = i === 9 && !p.katana;
         p.stowed = p.stowed.filter(k => k !== slot);

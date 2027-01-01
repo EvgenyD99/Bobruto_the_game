@@ -1,5 +1,6 @@
+import { newForge, forge, bonus } from "./forge";
 import { beasts, noLoot, type Beast } from "./forest";
-import { equipped, inventory } from "./inventory";
+import { equipped, inventory, charmIcon } from "./inventory";
 export const jobs = [
   {
     name: "Меткий хвост",
@@ -57,6 +58,7 @@ export const jobs = [
 ];
 export const KNOTS = 5, CART = 6, repeatXP = 20;
 export const newProgress = () => ({
+  ...newForge(),
   active: -1,
   repeats: 0,
   cartReady: false,
@@ -156,6 +158,9 @@ export function missions(
         (p.level > before ? "<br>Уровень " + p.level + "! Выбери улучшение и технику." : ""),
       [["Персонаж", profile], ["В деревню", close]]);
   }
+  const maxHP = () => 100 + p.hp * 25 + (wearing(1) ? 20 : 0) + bonus(p, "hp");
+  const maxMP = () => 50 + p.mana * 25 + bonus(p, "mana");
+  function smith(back: () => void) { forge(p, save, show, back, charmIcon); }
   function profile() {
     const opts: Option[] = [];
     if (p.boosts < p.level - 6) {
@@ -182,9 +187,9 @@ export function missions(
         " / " +
         (p.level - 5) * 100 +
         "　 •　 Здоровье " +
-        (100 + p.hp * 25 + (wearing(1) ? 20 : 0)) +
+        maxHP() +
         "　 •　 Чакра " +
-        (50 + p.mana * 25) +
+        maxMP() +
         "<br>Сила +" +
         p.str * 20 +
         "%　 •　 Скорость +" +
@@ -341,5 +346,5 @@ export function missions(
       ],
     );
   }
-  return { show, achievements, bestiary, gain, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
+  return { smith, maxHP, maxMP, show, achievements, bestiary, gain, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
 }

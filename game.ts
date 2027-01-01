@@ -143,8 +143,8 @@ let cooldown = [0, 0, 0, 0, 0],
   spin = 0,
   spinDir = 1;
 const turnDuration = 0.48;
-const maxHP = () => 100 + data.hp * 25 + (progress.wearing(1) ? 20 : 0),
-  maxMP = () => 50 + data.mana * 25;
+const maxHP = () => progress.maxHP(),
+  maxMP = () => progress.maxMP();
 let sound: AudioContext;
 function beep(f: number) {
   if (!sound) return;
@@ -298,7 +298,7 @@ function labMenu() {
 function trial() {
   if (!tour) return;
   beforeTrial ??= { ...data };
-  Object.assign(data, buildFighter());
+  Object.assign(data, buildFighter(), { charm: null });
   const f = matchup();
   elapsed = kills = hitsTaken = 0;
   start(f.guardian ? bossStage : 8);

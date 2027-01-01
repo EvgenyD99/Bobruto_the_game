@@ -239,7 +239,7 @@ try {
     } else await page.keyboard.press("b");
     const detail = page.locator(".details");
     await detail.waitFor();
-    assert.equal(await page.locator(".slots button").count(), 13);
+    assert.equal(await page.locator(".slots button").count(), 15);
     assert.equal(await page.locator(".slots").evaluate(el => getComputedStyle(el).display), "grid");
     assert.match(await detail.innerText(), /Боевая дубинка/);
     await choose("Катана");
@@ -269,6 +269,44 @@ try {
     await choose("Закрыть");
     await page.keyboard.press("i");
     assert.match(await page.locator("#screen").innerText(), /Здоровье 120/);
+    // Forge from a legacy profile, offline. Only one charm can be worn.
+    const readSave = () => page.evaluate(() => JSON.parse(localStorage.getItem("bobruto-v1")));
+    await choose("Закрыть");
+    await page.keyboard.press("j");
+    await choose("Кузница");
+    assert.equal(await page.locator(".forge button:disabled").count(), 2);
+    // Leave the village before seeding loot so its pagehide checkpoint runs first.
+    await page.reload();
+    await page.getByText("В деревню", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      const p = JSON.parse(localStorage.getItem("bobruto-v1"));
+      p.loot = { wood: 7, resin: 5, mushroom: 5 };
+      localStorage.setItem("bobruto-v1", JSON.stringify(p));
+    });
+    await page.reload();
+    await choose("В деревню");
+    await waitTask("Скрытая Плотина");
+    await page.keyboard.press("j");
+    await choose("Кузница");
+    assert.ok(await page.locator(".forge").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    await choose("Создать «Дубок»");
+    await choose("Надеть");
+    assert.deepEqual((await readSave()).loot, { wood: 3, resin: 3, mushroom: 5 });
+    assert.equal(await page.locator(".forge button:disabled").count(), 1);
+    await choose("Создать «Родник»");
+    await choose("В кузницу");
+    assert.deepEqual((await readSave()).loot, { wood: 0, resin: 0, mushroom: 5 });
+    await page.reload();
+    await choose("В деревню");
+    await waitTask("Скрытая Плотина");
+    await page.keyboard.press("i");
+    assert.match(await page.locator("#screen").innerText(), /Здоровье 130.*Чакра 50/);
+    await choose("Инвентарь");
+    await choose("Родник");
+    await choose("Надеть");
+    await choose("Закрыть");
+    assert.match(await page.locator("#screen").innerText(), /Здоровье 120.*Чакра 60/);
+    assert.deepEqual((await readSave()).crafted, ["oak", "spring"]);
     assert.deepEqual(errors, []);
     console.log(
       mobile ? "Touch" : "Keyboard",
