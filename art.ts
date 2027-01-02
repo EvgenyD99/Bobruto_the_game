@@ -79,7 +79,7 @@ function sprite(i: number, s: number) {
   c.drawImage(atlas, x, y, w, h, (x - ax) * s, (y - ay) * s, w * s, h * s);
 }
 // The arena fills the viewport. Keep sprite proportions independent of its aspect ratio.
-let aspect = 1;
+export let aspect = 1;
 new ResizeObserver(([entry]) => {
   const { width, height } = entry.contentRect;
   if (width && height) aspect = (height * 1280) / (width * 720);

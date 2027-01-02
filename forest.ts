@@ -1,4 +1,4 @@
-import { box, c, dot, label, use } from "./art";
+import { aspect, c, dot, label } from "./art";
 
 // Лес Тысячи Пней: three glades joined by a trail. Combat itself lives in game.ts.
 type Point = { x: number; y: number };
@@ -53,7 +53,7 @@ export const makeItems = (i: number): Item[] => plan[i].items.map(([kind, x, y])
 export const asleep = (d: ForestFoe) => d.type === "log" && !d.kind;
 
 const span = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-const rollTime = 0.55, rollSpeed = 620, flight = 0.6, wakeRange = 150;
+const rollRadius = 56, rollTime = 0.55, rollSpeed = 620, flight = 0.6, wakeRange = 150;
 const coneAngles = [-0.24, 0, 0.24];
 export const cones = (d: ForestFoe) => {
   const a = Math.atan2(d.target.y - d.y, d.target.x - d.x);
@@ -80,7 +80,7 @@ export function beastTick(
     if (d.strike > 0) {
       const n = span(d.from, d.target) || 1;
       act.move({ x: (d.target.x - d.from.x) / n, y: (d.target.y - d.from.y) / n }, rollSpeed * dt);
-      if (span(d, player) < 56) act.hurt(14);
+      if (span(d, player) < rollRadius) act.hurt(14);
       return;
     }
     if (d.warn > 0) {
@@ -134,273 +134,227 @@ export function beastTick(
   d.warn = 0.8;
 }
 
-const ink = "#362431";
-function shape(color: string, line: number, draw: () => void) {
-  c.beginPath();
-  draw();
-  c.closePath();
-  c.fillStyle = color;
-  c.fill();
-  if (line) {
-    c.lineWidth = line;
-    c.strokeStyle = ink;
-    c.lineJoin = "round";
-    c.stroke();
-  }
+// The three backdrops share the same world coordinates and trail exits.
+const images = ["bridge", "falls", "cedar", "atlas"].map(name => {
+  const image = new Image();
+  image.src = "./forest/" + name + ".webp";
+  return image;
+});
+export const forestReady = Promise.all(images.map(image => image.decode()));
+const atlas = images[3];
+const frames = {
+  wood: [4, 90, 399, 260],
+  angry: [406, 90, 421, 260],
+  stump: [832, 52, 422, 301],
+  bird: [12, 449, 395, 362],
+  flying: [422, 423, 414, 370],
+  cone: [868, 426, 378, 372],
+  mushroom: [2, 835, 413, 391],
+  resin: [490, 840, 272, 387],
+  sign: [834, 829, 420, 399],
+};
+function sprite(id: keyof typeof frames, width: number, height: number) {
+  const [x,y,w,h] = frames[id];
+  c.drawImage(atlas,x,y,w,h,-width/2,-height,width,height);
 }
-function line(x: number, y: number, u: number, v: number, w: number, color: string) {
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(u, v);
-  c.lineWidth = w;
-  c.strokeStyle = color;
-  c.lineCap = "round";
-  c.stroke();
-}
-function stump(x: number, y: number, s: number) {
+function place(x: number, y: number, side = 1) {
   c.save();
-  c.translate(x, y);
-  c.scale(s, s);
-  dot(4, 0, 50, 12, "#1b2c1c66");
-  shape("#8a512c", 3, () => {
-    c.moveTo(-28, -48);
-    c.quadraticCurveTo(-27, -14, -46, 2);
-    c.quadraticCurveTo(-20, -2, -12, 7);
-    c.quadraticCurveTo(4, -2, 16, 7);
-    c.quadraticCurveTo(24, -3, 46, 1);
-    c.quadraticCurveTo(28, -14, 28, -48);
-  });
-  line(-13, -32, -16, -10, 3, "#5f3420");
-  line(8, -30, 9, -8, 3, "#5f3420");
-  line(18, -33, 22, -15, 2, "#b8753f");
-  dot(0, -48, 28, 11, "#eebd76", 3);
-  for (const k of [0.66, 0.34]) {
-    c.beginPath();
-    c.ellipse(0, -48, 28 * k, 11 * k, 0, 0, 7);
-    c.lineWidth = 2;
-    c.strokeStyle = "#b8753f";
-    c.stroke();
-  }
-  dot(-25, -16, 12, 6, "#6fa83c", 2);
-  c.restore();
+  c.translate(x,y);
+  c.scale(side * Math.min(1,aspect), 1 / Math.max(1,aspect));
 }
-function tree(x: number, y: number, s: number, hue: string, light: string) {
-  c.save();
-  c.translate(x, y);
-  c.scale(s, s);
-  shape("#6d4028", 4, () => {
-    c.moveTo(-19, 0);
-    c.lineTo(-13, -130);
-    c.lineTo(13, -130);
-    c.lineTo(21, 0);
-  });
-  line(-3, -20, -4, -75, 4, "#975d36");
-  for (const [a, b, r] of [[-48, -128, 44], [48, -130, 45], [0, -112, 42], [-27, -174, 45], [30, -178, 43], [0, -212, 37]])
-    dot(a, b, r, r * 0.86, hue, 4);
-  for (const [a, b, r] of [[-48, -128, 40], [48, -130, 41], [0, -115, 40], [-27, -172, 42], [30, -175, 40]])
-    dot(a, b, r, r * 0.84, hue);
-  for (const [a, b] of [[-56, -142], [38, -147], [-34, -190], [22, -197], [-3, -222], [-8, -140]])
-    dot(a, b, 19, 11, light);
-  c.restore();
-}
-
-const grounds: HTMLCanvasElement[] = [];
-function ground(i: number) {
-  if (grounds[i]) return grounds[i];
-  const image = document.createElement("canvas");
-  image.width = 1280;
-  image.height = 720;
-  const previous = c;
-  use(image.getContext("2d")!);
-  let seed = 41 + i * 97;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const g = c.createLinearGradient(0, 120, 0, 720);
-  g.addColorStop(0, "#5d8f3c");
-  g.addColorStop(1, "#87b34c");
-  c.fillStyle = g;
-  c.fillRect(0, 0, 1280, 720);
-  const last = i === gladeCount - 1;
-  // The trail shows where the exits are.
-  for (const [w, color] of [[150, "#a97a42"], [134, "#dcae69"]] as const) {
-    c.beginPath();
-    c.moveTo(-90, 410);
-    c.bezierCurveTo(300, 330, 480, 500, 690, 430);
-    if (last) c.lineTo(900, 410);
-    else c.bezierCurveTo(900, 360, 1040, 430, 1370, 400);
-    c.lineWidth = w;
-    c.lineCap = "round";
-    c.strokeStyle = color;
-    c.stroke();
-  }
-  for (let k = 0; k < 130; k++) {
-    const x = rnd() * 1280, y = 215 + rnd() * 500;
-    if (Math.abs(y - 410) < 100) dot(x, y, 4 + rnd() * 5, 2, "#bd8b4c88");
-    else for (const a of [-5, 0, 5]) line(x + a, y, x + a * 2, y - 9 - rnd() * 6, 2.5, k % 3 ? "#4c7d32" : "#b4d267");
-  }
-  for (let k = 0; k < 26; k++) {
-    c.save();
-    c.translate(rnd() * 1280, 230 + rnd() * 470);
-    c.rotate(rnd() * 6);
-    dot(0, 0, 8, 4, k % 2 ? "#e8752b" : "#c93f2b", 1);
-    c.restore();
-  }
-  const leaves = [["#3e7f3a", "#69a947"], ["#d8482c", "#f5813d"], ["#5c9438", "#a1c64c"], ["#dd8b28", "#f9c04b"]];
-  box(-10, -10, 1300, 130, "#2c5632", 0);
-  for (let k = 0; k < 13; k++) {
-    const [a, b] = leaves[Math.floor(rnd() * 4)];
-    tree(k * 108 - 10 + rnd() * 30, 150 + rnd() * 34, 0.85 + rnd() * 0.25, a, b);
-  }
-  for (let k = 0; k < 9; k++) stump(95 + k * 138 + rnd() * 40, 192 + rnd() * 16, 0.55 + rnd() * 0.25);
-  for (const x of [20, 1265]) {
-    const [a, b] = leaves[Math.floor(rnd() * 4)];
-    if (x < 100 || !last) tree(x, 330, 0.95, a, b);
-  }
-  if (last)
-    for (const [x, y] of [[1190, 330], [1225, 395], [1180, 455], [1240, 510]]) stump(x, y, 1.15);
-  use(previous);
-  return (grounds[i] = image);
-}
+const shadow = (width: number) => dot(0,0,width,width*.21,"#42291c55");
+const ink = "#361e1a";
 
 export function log(x: number, y: number, face: "" | "sleep" | "angry", spin: number, t: number) {
-  c.save();
-  c.translate(x, y);
-  dot(0, 0, 56, 11, "#1b2c1c66");
-  c.translate(0, face === "angry" && !spin ? -Math.abs(Math.sin(t * 9)) * 7 : 0);
-  box(-50, -42, 96, 42, "#9a5b31", 19, 3.5);
-  for (let k = 0; k < 3; k++) {
-    const y = -36 + ((k * 13 + spin * 90) % 34);
-    line(-36, y, 20, y, 3, k % 2 ? "#6d3d24" : "#c98649");
-  }
-  dot(38, -21, 14, 20, "#efc07b", 3.5);
-  c.beginPath();
-  c.ellipse(38, -21, 7, 11, 0, 0, 7);
-  c.lineWidth = 2;
-  c.strokeStyle = "#b8753f";
-  c.stroke();
-  dot(-28, -42, 13, 5, "#6fa83c", 2);
-  // A sleeping log peeks now and then. That is the only hint before the ambush.
-  if (face === "sleep" && (t + x * 0.01) % 3.4 < 0.28) {
-    dot(-14, -24, 5, 4, "#fff6d8", 2);
-    dot(8, -24, 5, 4, "#fff6d8", 2);
-  }
+  place(x,y);
+  shadow(54);
   if (face === "angry") {
-    for (const s of [-1, 1]) {
-      dot(-4 + s * 13, -25, 9, 9, "#fff6d8", 2.5);
-      dot(-3 + s * 13, -23, 3.5, 4.5, ink);
-      line(-4 + s * 22, -39, -4 + s * 6, -33, 5, ink);
+    const bounce = spin ? Math.abs(Math.sin(spin * 19)) * 12 : Math.abs(Math.sin(t * 9)) * 5;
+    c.translate(0,-bounce-28);
+    c.rotate(spin ? -2*Math.PI*spin/rollTime : 0);
+    c.translate(0,28);
+    sprite("angry",104,58);
+  } else {
+    sprite("wood",102,55);
+    if (face === "sleep" && (t + x * .01) % 3.4 < .28) {
+      for (const eye of [-19,4]) {
+        dot(eye,-23,7,5,"#fff6d8",2);
+        dot(eye,-23,2,4,ink);
+      }
     }
-    shape("#762531", 2, () => c.ellipse(-4, -9, 11, 5, 0, 0, 7));
-    box(-48, -49, 88, 9, "#152b46", 3, 2);
-    box(-16, -51, 24, 12, "#d7e5df", 3, 2);
   }
   c.restore();
 }
-function cone(x: number, y: number, a: number) {
-  c.save();
-  c.translate(x, y);
-  c.rotate(a);
-  dot(0, 0, 15, 10, "#9c5a2c", 2.5);
-  for (const k of [-7, 0, 7]) line(k, -6, k + 4, 6, 2.5, "#e2a45a");
+
+export function drawCone(p: Point) {
+  place(p.x,p.y-25);
+  c.rotate(p.x*.04);
+  c.translate(0,19);
+  sprite("cone",39,38);
   c.restore();
 }
-export const drawCone = (p: Point) => cone(p.x, p.y - 25, p.x * 0.04);
+
+function birdLift(d: ForestFoe) {
+  return d.strike > 0 ? 55 * Math.sin(Math.PI * d.strike / flight) : 0;
+}
+
+export function beastBarY(d: ForestFoe) {
+  if (d.type === "bird") return d.y - 150 - birdLift(d);
+  return d.y - (d.strike > 0 ? 112 : 84);
+}
 
 function bird(d: ForestFoe, side: number, t: number) {
   const flying = d.strike > 0;
-  const lift = flying ? 55 * Math.sin(Math.PI * Math.min(1, d.strike / flight)) : 0;
-  c.save();
-  c.translate(d.x, d.y - 52 - lift + Math.sin(t * 5 + d.max) * 2);
-  c.scale(side, 1);
-  if (d.warn > 0) c.rotate(-0.22);
-  shape("#8e2f2a", 3, () => {
-    c.moveTo(-18, -20);
-    c.lineTo(-58, -8);
-    c.lineTo(-50, 4);
-    c.lineTo(-14, -6);
-  });
-  line(-5, -4, -7, 4, 4, "#e9a13d");
-  line(7, -4, 6, 4, 4, "#e9a13d");
-  dot(0, -25, 27, 24, "#d9512f", 3.5);
-  dot(6, -18, 16, 14, "#f6a35a");
-  const flap = flying ? Math.sin(t * 38) * 24 : 0;
-  shape("#7a3430", 3, () => {
-    c.moveTo(4, -32);
-    c.quadraticCurveTo(-18, -40 - flap, -38, -18 - flap * 1.4);
-    c.quadraticCurveTo(-14, -6, 4, -32);
-  });
-  dot(13, -52, 21, 19, "#e25f36", 3.5);
-  // The crossed bill is what gives a crossbill its name.
-  shape("#f0b64a", 2.5, () => {
-    c.moveTo(30, -57);
-    c.quadraticCurveTo(52, -56, 49, -40);
-    c.quadraticCurveTo(42, -47, 30, -47);
-  });
-  shape("#cf8b2f", 2.5, () => {
-    c.moveTo(29, -50);
-    c.quadraticCurveTo(42, -46, 52, -56);
-    c.quadraticCurveTo(46, -38, 28, -42);
-  });
-  dot(19, -55, 6.5, 7, "#fff6d8", 2);
-  dot(21, -54, 2.8, 3.5, ink);
-  line(10, -66, 26, -61, 5, ink);
-  box(-7, -69, 38, 7, "#152b46", 3, 2);
-  line(-7, -66, -25, -74, 5, "#152b46");
-  if (d.warn > 0) cone(34, -18, 0.4);
+  place(d.x,d.y,side);
+  c.translate(0,-48-birdLift(d));
+  if (d.warn > 0) c.rotate(-.15);
+  const flap = flying && Math.sin(t*34)>0;
+  sprite(flap ? "flying" : "bird",flap ? 99 : 91,flap ? 88 : 80 + Math.sin(t*5)*2);
+  if (d.warn > 0) {
+    c.translate(37,-9);
+    sprite("cone",32,32);
+  }
   c.restore();
 }
 
-export function drawForest(glade: number, items: Item[], clear: boolean, t: number, exam = false) {
-  c.drawImage(ground(glade), 0, 0);
-  for (const p of perches[glade]) stump(p.x, p.y, 1);
-  for (const { kind, x, y } of items) {
-    if (kind === "wood") log(x, y, "", 0, t);
-    else if (kind === "resin") {
-      dot(x, y, 24, 7, "#1b2c1c55");
-      shape("#f5a623", 3, () => {
-        c.moveTo(x, y - 46);
-        c.bezierCurveTo(x + 8, y - 28, x + 22, y - 20, x + 17, y - 7);
-        c.bezierCurveTo(x + 10, y + 6, x - 10, y + 6, x - 17, y - 7);
-        c.bezierCurveTo(x - 22, y - 20, x - 8, y - 28, x, y - 46);
-      });
-      dot(x - 6, y - 15, 4, 7, "#fff0b0");
-    } else {
-      dot(x, y, 24, 7, "#1b2c1c55");
-      box(x - 8, y - 24, 16, 25, "#fff0d2", 7, 3);
-      shape("#c8402f", 3, () => {
-        c.moveTo(x - 26, y - 20);
-        c.quadraticCurveTo(x - 22, y - 48, x, y - 48);
-        c.quadraticCurveTo(x + 22, y - 48, x + 26, y - 20);
-      });
-      for (const [a, b] of [[-11, -29], [3, -38], [13, -28]]) dot(x + a, y + b, 4, 3.5, "#fff0d2");
+function sign(x: number, text: string, sway = 0) {
+  place(x,320);
+  shadow(34);
+  c.rotate(sway);
+  sprite("sign",180,108);
+  c.shadowColor = "#fff3bf";
+  c.shadowBlur = 4;
+  label(text,0,-63,26,ink);
+  c.restore();
+}
+
+// Remap the painted edges of each road to the same 410 ± 95 gate.
+// In the tracking exam keep the field grassy behind the three forked trails.
+const roads = [[389,519],[379,465],[366,481]];
+// Cache only the current field. The exam blends grass from the two banks
+// so the normal east-west track cannot suggest a fourth route.
+const field = document.createElement("canvas");
+field.width = 1280;
+field.height = 720;
+let painted = -1;
+function landscape(i: number, exam: boolean) {
+  const key = i + (exam ? gladeCount : 0);
+  if (key !== painted) {
+    const ctx = field.getContext("2d")!;
+    const [top,bottom] = roads[i];
+    const strip = (a:number,b:number,y:number,end:number) =>
+      ctx.drawImage(images[i],0,a,1280,b-a,0,y,1280,end-y);
+    ctx.save();
+    if (i === 0) {
+      // Keep the bridge clear of the player's gauges.
+      ctx.translate(1280,0);
+      ctx.scale(-1,1);
     }
-    dot(x + 20, y - 46 + Math.sin(t * 4 + x) * 3, 4, 4, "#fffbd2");
+    if (exam) {
+      ctx.clearRect(0,0,1280,720);
+      strip(0,top-16,0,445);
+      const fade = ctx.createLinearGradient(0,370,0,445);
+      fade.addColorStop(0,"white");
+      fade.addColorStop(1,"transparent");
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.fillStyle = fade;
+      ctx.fillRect(0,0,1280,445);
+      ctx.globalCompositeOperation = "destination-over";
+      strip(bottom+16,720,370,720);
+    } else {
+      strip(0,200,0,200);
+      strip(200,top,200,315);
+      strip(top,bottom,315,505);
+      strip(bottom,720,505,720);
+    }
+    ctx.restore();
+    painted = key;
   }
-  const sway = Math.sin(t * 5) * 6;
-  if (!exam) sign(118, 330, glade ? "← Назад" : "← Деревня", 0);
-  if (clear && glade < gladeCount - 1) sign(1165, 330, "Дальше →", sway);
+  c.drawImage(field,0,0);
 }
-function sign(x: number, y: number, text: string, shift: number) {
-  box(x - 6, y - 60, 12, 62, "#7b482a", 2, 3);
-  box(x - 74 + shift, y - 84, 148, 38, "#e9b56b", 6, 3);
-  label(text, x + shift, y - 64, 21, ink);
+
+// A few windblown maple leaves. Their positions follow simulation time, including pause.
+const maple = new Path2D("M0 7 L-2 3 -10 1 -7 -1 -9 -6 -3 -4 0 -11 3 -4 9 -6 7 -1 10 1 2 3 Z");
+function breeze(glade: number,t: number) {
+  for(let k=0;k<9;k++) {
+    const age = (t*(.09+.012*(k%3)) + k*.37) % 1;
+    const x = ((k*317+glade*163+age*187)%1380)-50+Math.sin(age*15+k)*25;
+    c.save();
+    c.translate(x,age*725);
+    c.globalAlpha = .88*Math.min(1,(1-age)*6);
+    c.rotate(age*8+k);
+    c.scale(.72, .76*Math.cos(age*17+k));
+    c.fillStyle = k%2 ? "#c93618" : "#ed861b";
+    c.fill(maple);
+    c.restore();
+  }
 }
+
+export function drawForest(glade: number, items: Item[], clear: boolean, t: number, exam = false) {
+  landscape(glade,exam);
+  if (exam) return;
+  breeze(glade,t);
+  for (const p of perches[glade]) {
+    place(p.x,p.y);
+    shadow(48);
+    sprite("stump",106,61);
+    c.restore();
+  }
+  for (const { kind, x, y } of items) {
+    if (kind === "wood") log(x,y,"",0,t);
+    else {
+      place(x,y);
+      shadow(26);
+      if (kind === "resin") {
+        c.shadowBlur = 5;
+        c.shadowColor = "#451b0e";
+      }
+      sprite(kind,kind === "resin" ? 41 : 55,54);
+      c.restore();
+    }
+    place(x+25,y-53+Math.sin(t*4+x)*3);
+    c.textBaseline = "middle";
+    c.strokeStyle = "#814221";
+    c.lineWidth = 4;
+    c.font = "bold 25px Arial";
+    c.textAlign = "center";
+    c.strokeText("✦",0,0);
+    c.fillStyle = "#fff6a9";
+    c.fillText("✦",0,0);
+    c.restore();
+  }
+  sign(124, glade ? "← Назад" : "← Деревня");
+  if (clear && glade < gladeCount-1) sign(1156,"Дальше →",.04*Math.sin(t*4));
+}
+
 export function drawBeast(d: ForestFoe, player: Point, t: number) {
-  const fade = d.hit > 0;
-  if (fade) c.filter = "brightness(1.6)";
-  if (d.type === "log") log(d.x, d.y, d.kind ? "angry" : "sleep", Math.max(0, d.strike), t);
-  else bird(d, (d.strike > 0 ? d.target.x : player.x) < d.x ? -1 : 1, t);
-  if (fade) c.filter = "none";
+  if (d.hit > 0) c.filter = "brightness(1.6)";
+  if (d.type === "log") log(d.x,d.y,d.kind ? "angry" : "sleep",Math.max(0,d.strike),t);
+  else bird(d,(d.strike > 0 ? d.target.x : player.x) < d.x ? -1 : 1,t);
+  if (d.hit > 0) c.filter = "none";
 }
+
 export function drawWarning(d: ForestFoe) {
   if (d.warn <= 0) return;
   c.save();
   c.lineCap = "round";
-  const rays = d.type === "bird" ? cones(d) : [];
-  const n = span(d.from, d.target) || 1;
-  if (d.type === "log") rays.push({ x: (d.target.x - d.from.x) / n, y: (d.target.y - d.from.y) / n });
+  const rolling = d.type === "log";
+  const n = span(d.from,d.target) || 1;
+  const rays = rolling ? [{x:(d.target.x-d.from.x)/n,y:(d.target.y-d.from.y)/n}] : cones(d);
   for (const v of rays) {
-    const far = d.type === "log" ? rollTime * rollSpeed : 420;
-    line(d.x, d.y, d.x + v.x * far, d.y + v.y * far, d.type === "log" ? 92 : 12, d.type === "log" ? "#f11b3055" : "#e9232888");
+    const far = rolling ? rollTime*rollSpeed : 420;
+    const width = rolling ? rollRadius*2 : 9;
+    c.beginPath();
+    c.moveTo(d.x,d.y);
+    c.lineTo(d.x+v.x*far,d.y+v.y*far);
+    c.strokeStyle = rolling ? "#dc103c72" : "#9b1032df";
+    c.lineWidth = width;
+    c.stroke();
+    c.setLineDash([16,10]);
+    c.strokeStyle = rolling ? "#8f0a24" : "#fff2be";
+    c.lineWidth = rolling ? 5 : 3;
+    c.stroke();
+    c.setLineDash([]);
   }
   c.restore();
 }

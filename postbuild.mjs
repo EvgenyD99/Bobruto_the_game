@@ -8,6 +8,7 @@ const files = [
   "actors.png",
   "combat.png",
   "town.webp",
+  "forest/bridge.webp", "forest/falls.webp", "forest/cedar.webp", "forest/atlas.webp",
   ...Array.from({ length: 12 }, (_, i) => "streets/" + i + ".webp"),
   "home.webp",
   "shop.webp",

@@ -17,6 +17,7 @@ try {
         for(const stop of [1,2,0]) {
           start(forestStage);
           runs.push(counts());
+          if (forestTarget({x:1,y:0}) === enemies[0]) throw Error("sleeping log targeted");
           enemies=[];
           enterGlade(1,250);
           enterGlade(0,250);
@@ -24,6 +25,11 @@ try {
           enterGlade(stop,250);
           visit();
         }
+        start(forestStage);
+        Object.assign(player,glades[0].items.find(item=>item.kind==="wood"));
+        exploreForest({x:0,y:0});
+        inv=0;
+        hurt(1000);
         return runs;
       };
     `});
@@ -56,6 +62,9 @@ try {
   assert.equal(result.player.done.length,9);
   assert.equal(result.player.level,15);
   assert.deepEqual(result.runs,Array(3).fill([1,2,4]));
+  const saved=await page.evaluate(()=>navigator.locks.request("bobruto-v1",()=>JSON.parse(localStorage["bobruto-v1"])));
+  assert.equal(saved.loot.wood,1);
+  console.log("Спящий Бревнобу вне автоприцела, древесина после поражения ✓");
   console.log("9 выплат, 9 повторов, остаток 360, три входа в лес и возврат на поляну ✓");
 } finally {
   await browser.close();

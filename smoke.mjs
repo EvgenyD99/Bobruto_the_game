@@ -151,6 +151,12 @@ try {
     else await page.keyboard.press("e");
     await choose("Войти в лес");
     await waitTask("Поляна 1/3");
+    // All three glades and the sprite atlas must survive a cold offline start.
+    assert.ok(await page.evaluate(async () => {
+      const assets = ["bridge", "falls", "cedar", "atlas"];
+      const cached = await Promise.all(assets.map(name => caches.match("./forest/" + name + ".webp")));
+      return cached.every(response => response?.ok);
+    }));
     await pauseTrial();
     await choose("В деревню");
     await waitTask("Скрытая Плотина");

@@ -5,7 +5,7 @@ import { blocked, interruptions } from "./interruptions";
 import { Exam } from "./exam";
 import { Squad, teamReady } from "./team";
 import { SIGNAL, NIGHT } from "./missions";
-import { asleep, beastTick, beastXP, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, type Item, type Loot } from "./forest";
+import { forestReady, asleep, beastBarY, beastTick, beastXP, beasts, drawBeast, drawCone, drawForest, drawWarning, foeHP, gladeCount, gladePlan, isBeast, lootNames, makeItems, type Item, type Loot } from "./forest";
 import { ropes, thief, cart, chaseTime, drawRopes, drawThief, drawCart } from "./contracts";
 import { fan, rivalHit, rivalZone } from "./rival";
 import { bosses, buildFighter, configure, matchup } from "./balance";
@@ -320,7 +320,7 @@ function menu() {
       (data.won
         ? data.chunin ? "<br>Глава 1 завершена" : "<br>Глава 1 · Путь генина"
         : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.6.4",
+      " · v0.6.5",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -1116,7 +1116,7 @@ function radius(d: Doll) {
   return d.boss ? (d.kind === 1 ? 190 : 105) : 75;
 }
 function draw() {
-  c.drawImage(ground, 0, 0);
+  if (stage !== forestStage && !exam?.trail) c.drawImage(ground, 0, 0);
   if (stage < 0) {
     hero(950, 627, 4.75, 0, 0, data.won, false, false, 0, 0, data.katana, data.chunin);
     return;
@@ -1157,8 +1157,8 @@ function draw() {
       drawBeast(d, player, elapsed);
       if (asleep(d)) continue;
     } else puppet(d, elapsed);
-    let y = d.y - (d.boss ? 175 : d.type === "log" ? 72 : d.type === "bird" ? 146 : 102);
     if (!d.boss) {
+      const y = isBeast(d.type) ? beastBarY(d) : d.y - 102;
       box(d.x - 36, y, 72, 9, "#301d29");
       box(d.x - 35, y + 1, (70 * d.hp) / d.max, 7, "#fa4534");
     } else {
@@ -1293,7 +1293,7 @@ function draw() {
   });
 }
 // Observe decoding failures immediately, even before Phaser calls create().
-const assets = Promise.all([ready, villageReady, teamReady]).then(
+const assets = Promise.all([ready, villageReady, teamReady, forestReady]).then(
   () => true,
   () => false,
 );

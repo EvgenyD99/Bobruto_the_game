@@ -166,15 +166,40 @@ export class Exam {
     for(const [i,y] of lanes.entries()) {
       const good=i===safe[this.step];
       const lit=this.guide && good;
-      line(330,410,700,y,lit?"#9cffe8aa":"#f2cd8955",84);
-      line(700,y,930,y,lit?"#9cffe8aa":"#f2cd8955",84);
-      dot(925,y,45,17,lit?"#7ffff5":"#ffe691");
-      box(920,y-73,9,78,"#643d26",4,2);
-      box(929,y-71,67,43,lit?"#0acaa0":"#c63728",5,3);
-      label("✦",960,y-49,30);
+      c.save();
+      c.lineCap="round";
+      c.beginPath();
+      c.moveTo(330,410);
+      c.bezierCurveTo(442,410,591,y,700,y);
+      c.lineTo(925,y);
+      c.lineWidth=84;
+      c.strokeStyle=lit?"#54ede3cc":"#b26a367d";
+      c.stroke();
+      c.setLineDash([9,15]);
+      c.lineWidth=3;
+      c.strokeStyle=lit?"#0b695e":"#ffefb6";
+      c.stroke();
+      c.restore();
+      dot(925,y,44,13,"#643d2666");
+      box(920,y-79,9,80,"#b37944",4,2);
+      dot(924,y-82,8,8,"#ffcc5e",2);
+      const wave=5*Math.sin(t*4+i);
+      c.beginPath();
+      c.moveTo(929,y-74);
+      c.quadraticCurveTo(959,y-81,1000,y-71+wave);
+      c.lineTo(986,y-49+wave);
+      c.lineTo(1000,y-28+wave);
+      c.quadraticCurveTo(955,y-37,929,y-30);
+      c.closePath();
+      c.fillStyle=lit?"#007e71":"#bd3222";
+      c.fill();
+      c.strokeStyle="#51242a";
+      c.lineWidth=3;
+      c.stroke();
+      label("✦",956,y-53,30);
       if(!good) {
         if(this.step===2 && i===0) {
-          log(744,y,"sleep",0,t); label("Z z",746,y-67,24);
+          log(744,y,"sleep",0,t); badge("Z z",746,y-72);
         } else {
           for(const j of [-44,44]) box(733,y+j-26,12,43,"#87482a",4,3);
           line(739,y-59,739,y+32,"#552828",8);
@@ -268,6 +293,7 @@ export class Exam {
     box(975,105,282,84,"#142338ed",19);
     if(this.threat) { c.strokeStyle="#ffcf54"; c.lineWidth=5; c.stroke(); }
     if(!this.trail) ally(this.duel||this.carry?3:2,1016,186,78);
-    label("E · "+this.button,this.trail?1116:1153,147,23,"#ffe478");
+    const touchTrail = this.trail && navigator.maxTouchPoints > 0;
+    label((touchTrail ? "" : "E · ")+this.button,this.trail?1116:1153,147,touchTrail?28:23,"#ffe478");
   }
 }
