@@ -15,7 +15,7 @@ try {
     if(process.env.TEAM_SHOTS) await page.screenshot({path:"/tmp/"+name+".jpg"});
   };
   await page.goto(url);
-  await page.getByText("Начать экзамен",{exact:false}).waitFor();
+  await page.getByText("Начать обучение",{exact:false}).waitFor();
   await page.evaluate(()=>localStorage.setItem("bobruto-v1",JSON.stringify({
     level:12, won:true, hp:3, str:3, speed:2, mana:2, tail:true, awake:true, katana:true,
     skills:[0,1,2,3,4,5], done:[0,1,2,3,4,5,6], village:{intro:true,x:1220,y:310,xp:600}

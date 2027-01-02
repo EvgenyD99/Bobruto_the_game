@@ -64,3 +64,14 @@ body:has(.forge) #expand { display:none }
   .forge h2 { font-size:6cqw }
   .forge button { min-height:6cqh }
 }
+.headband {
+  display:inline-block;
+  width:3em;
+  margin:.2em 0;
+  color:#263957;
+  font:bold 1.65em/1 system-ui;
+  border:2px solid #142038;
+  border-radius:.25em;
+  background:linear-gradient(#fff,#9eaec4);
+  box-shadow:1.45em 0 #22599a,-1.45em 0 #22599a;
+}

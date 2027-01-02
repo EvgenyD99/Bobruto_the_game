@@ -1,6 +1,6 @@
 export const commander = "Барсунуки";
 export const bosses = {
-  ivao: { hp: 2600, windup: .95, fastWindup: .8, rest: 1.2, fastRest: 1, staff: 18, radius: 200, signal: 2.5 },
+  ivao: { hp: 2600, windup: .95, fastWindup: .8, rest: 1, fastRest: .8, staff: 20, radius: 200, signal: 2.5, spin: 1.5, step: .18 },
   badger: { hp: 2400, windup: 0.95, fastWindup: 0.75, rest: 1.2, fastRest: 1, ram: 18, sweep: 16, wave: 12 },
   boss: { hp: 1500, fastWindup: 0.7 },
   rival: { hp: 2000, fastWindup: 0.55 },

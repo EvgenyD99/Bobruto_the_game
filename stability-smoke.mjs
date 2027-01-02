@@ -127,7 +127,7 @@ async function storage() {
   await p.reload();
   await p.locator("#screen button").first().waitFor();
   assert.match(await p.locator("#storage").innerText(),/без сохранения/);
-  await p.getByRole("button",{name:/Начать экзамен/}).tap();
+  await p.getByRole("button",{name:/Начать обучение/}).tap();
   await see("Удар");
   assert.equal(await p.evaluate(()=>localStorage["bobruto-v1"]),raw);
   console.log("Квота, резервная копия и запрет чтения ✓");

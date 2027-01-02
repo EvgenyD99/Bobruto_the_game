@@ -15,6 +15,7 @@ self.oninstall = (e) =>
         js,
         "./face.svg",
         "./arena.png",
+        "./polygon.webp",
         "./actors.png",
         "./combat.png",
         "./town.webp",

@@ -129,12 +129,25 @@ export function missions(
       ["Гордость деревни", "Выполни первые семь поручений", jobs.slice(0, SIGNAL).every((_,i) => obtained(i))],
     ];
   }
-  function achievements(back: () => void) {
+  function path(back: () => void, exit = "В журнал") {
+    const rank = p.chunin ? "Тюнин" : p.won ? "Генин" : "Ученик";
+    const ready = obtained(NIGHT);
+    const xp = p.level >= 15 ? 0 : Math.max(0, 900 - s.xp);
+    show("Путь ниндзя · " + rank + " · Ур. " + p.level,
+      "✓ Обучение пройдено" +
+      (p.won ? "<br>✓ Выпускной экзамен сдан · Повязка получена" : "<br>Выпускной экзамен · Полигон у плотины") +
+      (p.chunin ? "<br>✓ Рекомендация Ивао · Экзамен на тюнина сдан<br>Знак командира<br>Глава 1 завершена" :
+        "<br>" + (ready ? "✓ Рекомендация Ивао" : "Рекомендация · Ночная смена у шлюза") +
+        "<br>" + (xp ? "До уровня 15 ещё " + xp + " опыта" : "✓ Уровень 15") +
+        "<br>Экзамен на тюнина · " + (ready && !xp ? (p.examStep ? "начат" : "доступен в журнале") : "закрыт")),
+      [...(p.won ? [["Достижения", () => achievements(back, exit)] as Option] : []), [exit, back]]);
+  }
+  function achievements(back: () => void, exit: string) {
     const list = badges();
     show("Достижения · " + list.filter(b => b[2]).length + "/" + list.length,
       '<span class="medals">' + list.map(([name, hint, earned]) =>
         '<span class="' + (earned ? "earned" : "") + '"><b>' + (earned ? "★ " : "☆ ") +
-        name + '</b><br>' + hint + '</span>').join("") + '</span>', [["В журнал", back]]);
+        name + '</b><br>' + hint + '</span>').join("") + '</span>', [[exit, back]]);
   }
   // Returns true on a new level.
   function gain(xp: number) {
@@ -230,7 +243,7 @@ export function missions(
     ["Подмена", "После рывка ещё 0,3 с неуязвимости"],
     ["Текучая вода", "Рывок восстанавливается за 0,85 с"],
     ["Меткая лапа", "Сюрикены наносят на 8 больше урона"],
-    ["Веер сюрикенов", "Ещё два снаряда по сторонам"],
+    ["Веер сюрикенов", "До трёх целей · один удар по каждой"],
     ["Могучий хвост", "Удар хвостом сильнее на 25"],
     ["Водяной вихрь", "Радиус хвоста +60, цена −5 чакры"],
   ];
@@ -371,5 +384,5 @@ export function missions(
       ],
     );
   }
-  return { lesson: () => lessonText(p), smith, maxHP, maxMP, show, achievements, bestiary, gain, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
+  return { lesson: () => lessonText(p), smith, maxHP, maxMP, show, path, bestiary, gain, wearing, bag, profile, finish, cook, fish, skill, obtained, points };
 }

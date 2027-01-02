@@ -67,7 +67,7 @@ async function duel() {
 }
 try {
   await page.goto(url);
-  await page.getByText("Начать экзамен",{exact:false}).waitFor();
+  await page.getByText("Начать обучение",{exact:false}).waitFor();
   const base={level:15,won:true,tail:true,awake:true,str:3,hp:4,speed:3,mana:3,boosts:9,
     katana:true,done:[0,1,2,5,6,7,8],skills:[0,1,2,3,4,5],village:{intro:true,x:888,y:312,xp:1130,ramen:2}};
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);

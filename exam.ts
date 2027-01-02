@@ -13,6 +13,8 @@ const delivery = { x: 915, y: 390 };
 const lanes = [270,410,550];
 const safe = [0,2,1];
 const hints = ["Ищи следы лап. Берегись верёвок!", "На перекрёстке следуй за золотыми лапами.", "Обойди соню и верёвку по следам."];
+const opening = ["spin","staff","fan"] as const;
+const finale = ["scroll","step","fan","scroll","spin","staff"] as const;
 const fan = [-1,0,1].map(n => n*Math.PI/9);
 function line(x:number,y:number,u:number,v:number,color:string,w:number) {
   c.beginPath(); c.moveTo(x,y); c.lineTo(u,v);
@@ -44,6 +46,7 @@ export class Exam {
   action=0;
   wind=0;
   angle=Math.PI;
+  landing={x:0,y:0};
   rest=.8;
   stun=0;
   flash=0;
@@ -56,16 +59,20 @@ export class Exam {
   startSecondPhase(lesson:boolean) {
     this.phase2=true;
     this.lesson=lesson;
-    this.action=2; // The first live throw follows the practice signal.
+    this.action=0; // The first live throw follows the practice signal.
   }
   get healthFloor() {
     // Let even the fastest builds play out the first timed response.
     if(!this.phase2) return ivao.hp/2;
-    return this.action===2 ? ivao.hp/4 : 0;
+    return this.action===0 ? ivao.hp/4 : 0;
   }
   get stretcher() { return {x:480+this.work*140,y:410}; }
-  get threat() { return this.lesson || (this.wind>0 && this.kind===2); }
-  get kind() { return this.phase2 ? this.action%3 : this.action%2; }
+  get threat() { return this.lesson || (this.wind>0 && this.kind==="scroll"); }
+  get kind() {
+    const cycle=this.phase2 ? finale : opening;
+    return cycle[this.action%cycle.length];
+  }
+  get blocksShot() { return this.duel && this.wind>0 && this.kind==="spin"; }
   get button() {
     if(this.trail) return this.errors>=2 ? "Покажи путь" : "Осмотреть";
     if(this.duel) return this.threat ? "Прикрой!" : "";
@@ -125,16 +132,21 @@ export class Exam {
     }
     if(this.stun>0) { this.stun-=dt; return; }
     if(this.wind>0) {
+      if(this.kind==="step" && this.wind<=ivao.step) {
+        const fraction=Math.min(1,dt/this.wind);
+        d.x+=(this.landing.x-d.x)*fraction;
+        d.y+=(this.landing.y-d.y)*fraction;
+      }
       this.wind-=dt;
       if(this.wind>0) return;
-      if(this.kind===2) {
+      if(this.kind==="scroll") {
         if(distance(p,scroll)<=coverRadius) { this.intercept(); beep(810); return; }
         d.x=p.x<640?970:310; d.y=445;
         this.miss=1.6;
-      } else if(this.kind===0) {
+      } else if(this.kind==="staff" || this.kind==="step") {
         const angle=Math.atan2(p.y-d.y,p.x-d.x);
         if(distance(d,p)<=ivao.radius && Math.cos(angle-this.angle)>=.5) hurt(ivao.staff);
-      } else {
+      } else if(this.kind==="fan") {
         for(const a of fan) shoot({x:Math.cos(this.angle+a),y:Math.sin(this.angle+a)});
       }
       this.flash=.28;
@@ -144,22 +156,42 @@ export class Exam {
     }
     if(this.rest>0) { this.rest-=dt; return; }
     this.angle=Math.atan2(p.y-d.y,p.x-d.x);
-    if(this.kind===0 && distance(p,d)>150) {
+    if(this.kind==="staff" && distance(p,d)>150) {
       d.x+=Math.cos(this.angle)*dt*245;
       d.y+=Math.sin(this.angle)*dt*245;
       return;
     }
-    this.wind=this.kind===2?ivao.signal:this.phase2?ivao.fastWindup:ivao.windup;
-    if(this.kind===2) beep(980);
+    if(this.kind==="step") {
+      // Commit to one side of the hero at the warning, never follow a dodge.
+      const side=p.x<295 ? 1 : p.x>1025 ? -1 : d.x<p.x ? 1 : -1;
+      this.landing={x:p.x+90*side,y:p.y};
+      if(distance(d,this.landing)<65) {
+        // At the edge there may be no space behind the hero. Step to a flank.
+        const y=p.y+(p.y<420 ? 90 : -90);
+        this.landing={x:Math.max(p.x,430-y),y};
+      }
+      this.angle=Math.atan2(p.y-this.landing.y,p.x-this.landing.x);
+      this.wind=ivao.fastWindup+ivao.step;
+      beep(540);
+    } else if(this.kind==="spin") this.wind=ivao.spin;
+    else if(this.kind==="scroll") { this.wind=ivao.signal; beep(980); }
+    else this.wind=this.phase2?ivao.fastWindup:ivao.windup;
   }
   task() {
     if(this.trail) return "Следопыт · "+(this.step+1)+"/3 · "+(this.guide?"Иди к светлому флагу":this.inspect?hints[this.step]:"Доберись до флага по следам");
     if(!this.duel) return (this.step===3?"1/2":"2/2")+" · "+(this.carry?
       (this.called?"Неси свиток в круг справа":"Позови Сэйро и доставь свиток"):
       (!this.called?"Дай Кедрику приказ":"Защити носилки · "+Math.min(100,Math.floor(this.work*100/3))+"%"));
-    const cue=this.lesson?"Проба без таймера · прикажи Сэйро":this.threat?"Свиток! Встань в круг или зови Сэйро":
-      this.stun>0?(this.action===2?"Перехват! Теперь на время":"Перехват! Атакуй"):this.miss>0?"Промах! Ивао сменил позицию":this.wind>0?(this.kind?"Веер":"Посох"):"Следи за жестом";
-    return (this.phase2?"Ивао II":"Ивао I")+" · "+cue;
+    return (this.phase2?"Ивао II":"Ивао I")+" · "+this.duelCue();
+  }
+  duelCue() {
+    if(this.lesson) return "Проба без таймера · прикажи Сэйро";
+    if(this.threat) return "Свиток! Встань в круг или зови Сэйро";
+    if(this.stun>0) return this.action===0?"Перехват! Теперь на время":"Перехват! Атакуй";
+    if(this.wind<=0) return this.miss>0?"Промах! Ивао сменил позицию":"Следи за жестом";
+    if(this.kind==="spin") return "Вертушка · бей вблизи!";
+    if(this.kind==="step") return "Шаг наставника · уйди из сектора!";
+    return this.kind==="fan"?"Веер":"Посох";
   }
   drawTrail(t:number) {
     drawForest(this.step,[],false,t,true);
@@ -232,9 +264,16 @@ export class Exam {
         }
         if(this.stun>0) ally(3,302,325,118);
       }
-      if(this.wind>0 && this.kind!==2) {
-        c.save(); c.translate(d.x,d.y); c.rotate(this.angle);
-        if(this.kind===0) {
+      if(this.blocksShot) {
+        ring(d,84,false);
+      } else if(this.wind>0 && this.kind!=="scroll") {
+        const from=this.kind==="step"?this.landing:d;
+        if(this.kind==="step") {
+          line(d.x,d.y,from.x,from.y,"#ffe9a5",10);
+          dot(from.x,from.y,13,13,"#ffbe36",3);
+        }
+        c.save(); c.translate(from.x,from.y); c.rotate(this.angle);
+        if(this.kind==="staff" || this.kind==="step") {
           c.beginPath(); c.moveTo(0,0); c.arc(0,0,ivao.radius,-Math.PI/3,Math.PI/3); c.closePath();
           c.fillStyle="#ef163d66"; c.fill(); c.lineWidth=4; c.strokeStyle="#d31a2b"; c.stroke();
         } else for(const a of fan) line(0,0,1250*Math.cos(a),1250*Math.sin(a),"#ed202ba8",9);
@@ -278,11 +317,16 @@ export class Exam {
     if(d.hit>0) c.filter="brightness(1.7)";
     ally(0,0,0,168);
     c.translate(-43,-69);
-    c.rotate(this.flash>0?-1.35:this.wind>0 ? .52 : 0);
+    if(this.blocksShot) {
+      dot(0,0,82,82,"#70fff756");
+      c.rotate(this.wind*13);
+      c.translate(0,21);
+    } else c.rotate(this.flash>0?-1.35:this.wind>0 ? .52 : 0);
     line(0,61,0,-103,"#472333",13); line(0,61,0,-103,"#d99949",7);
     box(-6,-94,12,18,"#ffe789",3);
     c.restore();
-    if(this.stun>0) badge("✦ "+this.stun.toFixed(1),d.x,d.y-171);
+    if(this.blocksShot) badge("Блок · "+this.wind.toFixed(1),d.x,d.y-171);
+    else if(this.stun>0) badge("✦ "+this.stun.toFixed(1),d.x,d.y-171);
     else if(this.threat) {
       parchment(d.x,d.y-174);
       if(d.hp===this.healthFloor) badge("Щит",d.x,d.y-125);

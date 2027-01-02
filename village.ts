@@ -39,12 +39,13 @@ export function village(
   panel: (title: string, body: string, options: Option[]) => void,
   menu: () => void,
   exam: () => void,
-  player: { chunin: boolean; examStep: number; active: number; done: number[]; level: number; katana: boolean; cartReady: boolean },
+  player: { won: boolean; toArena: boolean; chunin: boolean; examStep: number; active: number; done: number[]; level: number; katana: boolean; cartReady: boolean },
   progress: ReturnType<typeof missions>,
   fight: () => void,
   forest: () => void,
   beginExam: () => void,
-  lab?: () => void,
+  lab: (() => void) | undefined,
+  beginArena: () => void,
 ) {
   const screen = document.querySelector<HTMLElement>("#screen")!;
   let time = 0,
@@ -94,12 +95,25 @@ export function village(
       el.prepend(pic);
     }
   }
+  function directions() {
+    say(
+      "Ивао",
+      "Тренировка окончена! Иди по золотым огонькам к Полигону у плотины. У ворот нажми «Полигон» или E. На карте можно выбрать ★ Полигон — Бобруто сам найдёт дорогу.",
+      0,
+      [
+        ["Показать карту", map],
+        ["Сам найду!", close],
+      ],
+    );
+  }
   function enter() {
     if (!s.room && !walkable(s)) {
       s.x = 888;
       s.y = 312;
     }
     fade = 0.32;
+    path = [];
+    if (headingToArena()) return directions();
     if (!s.intro) {
       s.intro = true;
       checkpoint();
@@ -270,6 +284,19 @@ export function village(
   const grandma = spot(560, 600, "Моти", moti, 1);
   const mill = spot(668, 816, "Кот", cat, 4),
     seal = spot(924, 748, "Кот", cat, 4);
+  const arena = spot(1084, 704, "Полигон", () =>
+    say(
+      "Полигон у плотины",
+      player.won
+        ? "Хочешь повторить выпускной экзамен? Твоё звание и награды останутся с тобой."
+        : "Пора показать, чему ты научился в академии! Победи на выпускном экзамене, чтобы стать генином.",
+      0,
+      [
+        [player.won ? "Повторить выпускной экзамен" : "Начать экзамен", beginArena],
+        ["Отойти", close],
+      ],
+    ),
+  );
   const academy = spot(
     936,
     304,
@@ -415,11 +442,13 @@ export function village(
     ],
   ];
   function spots() {
-    if (s.room) return rooms[s.room - 1];
+    if (s.room) return player.won ? rooms[s.room - 1] : [exit];
+    if (!player.won) return [academy, arena];
     return [
       ...doors,
       grandma,
       academy,
+      arena,
       friend,
       rival,
       crate,
@@ -431,7 +460,9 @@ export function village(
   }
   const toMill = route(doors[2], mill),
     toSeal = route(mill, seal);
+  const headingToArena = () => player.toArena || !player.won;
   function target() {
+    if (headingToArena()) return arena;
     if (player.active >= 0) return destination();
     return [grandma, doors[2], mill, seal, grandma][s.quest];
   }
@@ -444,6 +475,7 @@ export function village(
     return [academy, friend, rival, doors[2], pier, academy, friend, rival, academy][player.active];
   }
   function goalText() {
+    if (headingToArena()) return "Полигон у плотины";
     return (
       jobs[player.active]?.place ||
       (s.quest === 5 && player.done.length < jobs.length
@@ -522,6 +554,12 @@ export function village(
   }
   function journal() {
     path = [];
+    if (!player.won)
+      return progress.show("Журнал · Академия", "Выпускной экзамен · Полигон у плотины", [
+        ["Путь ниндзя", () => progress.path(journal)],
+        ["Карта", map],
+        ["Закрыть", close],
+      ]);
     progress.show(
       "Журнал · Ур. " + player.level,
       "Котастрофа (вне доски) · " +
@@ -536,7 +574,7 @@ export function village(
       [
         ["Доска заданий", board],
         ["Экзамен на тюнина", desk],
-        ["Достижения", () => progress.achievements(journal)],
+        ["Путь ниндзя", () => progress.path(journal)],
         ["Бестиарий", () => progress.bestiary(journal)],
         ["Кузница", workshop],
         ["Персонаж", progress.profile],
@@ -559,6 +597,7 @@ export function village(
   function interact() {
     const a = nearest();
     if (!a) return;
+    if (!player.won) return a === academy ? directions() : a.act();
     const id = player.active;
     if (
       (id !== 3 && a === destination()) ||
@@ -592,22 +631,26 @@ export function village(
     const p = el.querySelector("p")!;
     p.style.backgroundImage = "url(" + images[0].src + ")";
     const here = s.room ? doors[s.room - 1] : s;
-    for (const a of [
+    const places = player.won ? [
       ...doors,
       grandma,
       academy,
+      arena,
       pier,
       gate,
       smithy,
       rival,
       friend,
       ...(goal === mill || goal === seal ? [goal] : []),
-    ]) {
+    ] : [academy, arena];
+    for (const a of places) {
       const b = document.createElement("button");
       b.textContent = (a === goal ? "★ " : "") + (a===doors[2] && player.active===3 ? "Лапшичная · Рамэндзо" : a===pier && player.active===4 ? "Пристань · Рыбуши" : a.name);
-      b.style.left = a.x / 14.48 + "%";
+      // Separate the cat and the exam marker on narrow phone maps.
+      const offset = goal === seal ? (a === seal ? -68 : a === arena ? 68 : 0) : 0;
+      b.style.left = (a.x + offset) / 14.48 + "%";
       b.style.top =
-        (a.y + (a === doors[0] ? -95 : a === gate ? -95 : a === mill ? 68 : 0)) / 10.86 + "%";
+        (a.y + (a === doors[0] || a === gate ? -95 : a === mill ? 68 : 0)) / 10.86 + "%";
       if (a === goal) b.className = "goal";
       b.onclick = () => {
         screen.replaceChildren();
@@ -627,11 +670,11 @@ export function village(
     path = [];
     panel(
       "<h2>" + names[s.room] + "</h2>",
-      (player.chunin ? "Тюнин" : "Генин") + " · Ур. " + player.level + "<br>" + goalText(),
+      (player.chunin ? "Тюнин" : player.won ? "Генин" : "Ученик") + " · Ур. " + player.level + "<br>" + goalText(),
       [
         ["Продолжить", close],
         ["Журнал", journal],
-        ...(lab ? [["Тест баланса", lab] as Option] : []),
+        ...(player.won && lab ? [["Тест баланса", lab] as Option] : []),
         ["В меню", menu],
       ],
     );
@@ -639,8 +682,8 @@ export function village(
   function key(code: string) {
     if (code === "KeyE" || code === "Enter") interact();
     if (code === "KeyM") map();
-    if (code === "KeyB") progress.bag();
-    if (code === "KeyI") progress.profile();
+    if (player.won && code === "KeyB") progress.bag();
+    if (player.won && code === "KeyI") progress.profile();
     if (code === "KeyJ") journal();
     if (code === "Escape") pause();
     if (code === "Space" && dash <= 0) dash = 0.85;
@@ -649,7 +692,7 @@ export function village(
     if (y < 100) {
       if (x > 1160) pause();
       else if (x > 1000) map();
-      else if (x > 700 && x < 860) progress.bag();
+      else if (player.won && x > 700 && x < 860) progress.bag();
       else journal();
       return true;
     }
@@ -740,6 +783,30 @@ export function village(
       h,
     );
   }
+  function arenaGate(x: number, y: number, scale: number) {
+    c.save();
+    c.translate(x, y);
+    c.scale(scale, 1);
+    dot(0, 0, 92, 12, "#321b2844");
+    for (const side of [-1, 1]) {
+      const u = 64 * side;
+      box(u - 8, -148, 16, 150, "#b73d23", 4, 3);
+      box(u - 6, -136, 4, 115, "#ff9860");
+      box(u - 12, -22, 24, 24, "#263451", 4, 3);
+      box(u - 12, -21, 24, 5, gold);
+    }
+    c.translate(0, -40);
+    box(-86, -88, 172, 10, "#a43528", 3, 3);
+    box(-89, -112, 178, 15, "#e4572d", 4, 3);
+    box(-97, -118, 194, 10, "#234259", 5, 3);
+    box(-94, -117, 188, 3, "#81b3bb");
+    dot(0, -95, 26, 26, gold, 3);
+    dot(0, -95, 21, 21, "#ba301d");
+    dot(0, -95, 14, 14, "#fff7de");
+    dot(0, -95, 7, 7, "#ba301d");
+    c.restore();
+  }
+  let guide: Point[] = [];
   function render(dt: number, dx: number, dy: number, stick: Point) {
     time += dt;
     const blocked = !!screen.childElementCount;
@@ -776,18 +843,19 @@ export function village(
           c.stroke();
         }
       }
-      const trail =
-        player.active >= 0
-          ? path
-          : s.quest === 2
-            ? toMill
-            : s.quest === 3
-              ? toSeal
-              : path;
+      arenaGate(x(arena), y(arena), zoomX / zoomY);
+      const pawprints = goal === mill || goal === seal;
+      let trail = path;
+      if (pawprints) trail = goal === mill ? toMill : toSeal;
+      if (goal === arena && !path.length && near !== arena) {
+        // Manual movement should reveal the route without starting autowalk.
+        if (!guide.length || distance(s, guide[0]) > 30) guide = route(s, arena);
+        trail = guide;
+      }
       for (let i = 4; i < trail.length; i += 7) {
         const a = x(trail[i]),
           b = y(trail[i]);
-        if (player.active < 0 && (s.quest === 2 || s.quest === 3)) {
+        if (pawprints) {
           dot(a, b, 7, 5, "#502b26bb");
           for (let j = -1; j < 2; j++)
             dot(a + j * 6, b - 8 + Math.abs(j) * 2, 2.7, 3, "#502b26bb");
@@ -819,7 +887,7 @@ export function village(
         dot(x(s),y(s)-3,36,10,"#fff3a7");
         dot(x(s),y(s)-3,32,7,"#614c36");
       }
-      hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, true, false, false, 0, 0, player.katana, player.chunin);
+      hero(x(s), y(s), face * (s.room ? 1.58 : 1.04), step, 0, player.won, false, false, 0, 0, player.katana, player.chunin, progress.wearing(1));
     }
     const list = spots();
     if (s.room) drawPlayer();
@@ -878,18 +946,20 @@ export function village(
             ? a === exit
               ? 0
               : 77
-            : a.portrait < 0
-              ? 61
-              : a.portrait >= 4
-                ? 103
-                : 153),
+            : a === arena
+              ? 191
+              : a.portrait < 0
+                ? 61
+                : a.portrait >= 4
+                  ? 103
+                  : 153),
         highlight,
         s.room ? 23 : 20,
       );
     }
     badge(names[s.room], 182, 46, false, 25);
     badge(s.room ? near?.name || "Осмотрись" : goalText(), 520, 46, true, 22);
-    badge("Рюкзак", 785, 46, false, 24);
+    if (player.won) badge("Рюкзак", 785, 46, false, 24);
     badge("Журнал", 929, 46);
     badge("Карта", 1081, 46);
     badge("II", 1210, 46, false, 28);

@@ -85,6 +85,62 @@ new ResizeObserver(([entry]) => {
   if (width && height) aspect = (height * 1280) / (width * 720);
 }).observe(document.querySelector("main")!);
 
+// Torso outlines follow the shirt between the muzzle, sleeves and rope belt.
+// The last six are the turn atlas. Anchors set the seam and belt angle.
+const vestFrames = ([
+  ["M-11 -59 Q-6 -59 3 -49 L6 -48 L8 -55 L10 -55 L11 -39 Q4 -38 -4 -39 Q-3 -45 -9 -46 Q-3 -53 -11 -59Z", 5, -39, 0],
+  ["M4 -57 L12 -52 L15 -50 Q12 -42 7 -36 L-8 -42 L-4 -47 Q3 -45 4 -57Z", 4, -38, .38],
+  ["M-1 -58 Q5 -61 17 -54 Q9 -50 10 -40 L-13 -46 Q-6 -50 -1 -58Z", 6, -42, .28],
+  ["M-7 -59 L1 -47 L5 -47 L10 -53 L13 -53 L13 -36 L-13 -39 L-13 -44 Q-4 -49 -7 -59Z", 4, -37, .13],
+  ["M-10 -54 Q-6 -51 0 -54 L8 -53 Q-2 -46 10 -39 L13 -39 L13 -35 L-11 -39Z", 7, -36, .19],
+  ["M-10 -45 Q-4 -50 -4 -61 L4 -61 L8 -60 Q1 -48 12 -47 L10 -41Z", 5, -42, .19],
+  ["M0 -53 L8 -48 L11 -44 L16 -43 L21 -43 L16 -31 L-10 -39 Q-1 -47 0 -53Z", 13, -33, .31],
+  ["M-11 -45 Q-5 -53 -4 -59 Q6 -65 17 -58 Q7 -51 16 -40 Q4 -43 -11 -41Z", 1, -42, 0],
+  ["M-16 -58 L0 -61 Q4 -47 9 -42 L-15 -36 L-16 -40 Q-6 -44 -16 -58Z", -10, -38, -.25],
+  ["M-5 -40 Q1 -43 6 -51 L11 -43 Q12 -35 -5 -31 Q-3 -37 -5 -40Z", -2, -32, -.44],
+  ["M-7 -55 L-1 -44 L2 -44 L11 -54 L13 -52 L9 -42 L-16 -40 L-16 -44 Q-8 -44 -7 -55Z", 1, -42, -.09],
+  ["M5 -51 L11 -46 L15 -41 L22 -40 L19 -30 Q8 -31 -4 -40 L1 -44 Q5 -46 5 -51Z", 13, -32, .42],
+] as const).map(([outline, x, y, angle]) => ({ path: new Path2D(outline), x, y, angle }));
+
+function drawVest(frame: number, commander: boolean) {
+  const { path, x, y, angle } = vestFrames[frame];
+  c.save();
+  c.shadowBlur = 0;
+  c.lineJoin = "round";
+  c.lineWidth = 1.65;
+  c.strokeStyle = ink;
+  c.stroke(path);
+  c.clip(path);
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  const wood = c.createLinearGradient(0, -17, 0, 0);
+  wood.addColorStop(0, "#ae783d");
+  wood.addColorStop(.6, "#906031");
+  wood.addColorStop(1, "#633623");
+  c.fillStyle = wood;
+  c.fillRect(-40, -32, 80, 40);
+  // Short grain lines, binding and the metal catches on the front.
+  box(-16, -9, 9, .8, "#65351b77");
+  box(-11, -12, 8, .7, "#ffcd8666");
+  box(-30, -5, 60, 4, "#747533", 0, .85);
+  if (frame !== 7) {
+    box(-2, -26, 4, 29, "#686729", 0, .85);
+    for (const h of [-4, -10]) dot(0, h, 1.45, 1.45, "#e4eee1", .75);
+  }
+  if (commander) {
+    // The sleeve hides the badge during a swing. On the back it sits centrally.
+    const badgeX = frame === 7 ? 0 : frame === 4 ? -12 : -7;
+    box(badgeX - 3.5, -12, 7, 7, "#13394a", 2, .8);
+    label("◆", badgeX, -8, 5, "#ffdb72");
+  }
+  c.restore();
+  c.strokeStyle = "#f6d182";
+  c.lineWidth = 1.9;
+  c.stroke(path);
+  c.restore();
+}
+
 export function hero(
   x: number,
   y: number,
@@ -98,6 +154,7 @@ export function hero(
   clock = 0,
   katana = false,
   commander = false,
+  vest = false,
 ) {
   c.save();
   c.translate(x, y);
@@ -125,6 +182,7 @@ export function hero(
   if (turn > 0) {
     const frame = Math.min(5, Math.floor(turn * 6));
     pose(frame, 0.36);
+    if (vest) drawVest(frame + 6, commander);
     if (genin) {
       const [x, y, a] = [
         [24, -71, 0.32],
@@ -152,7 +210,8 @@ export function hero(
     return;
   }
   sprite(i, 0.326);
-  if (commander) {
+  if (vest) drawVest(i, commander);
+  else if (commander) {
     box(-18,-45,15,16,"#13394a",4,1);
     label("◆",-10,-36,13,"#ffdb72");
   }

@@ -62,6 +62,8 @@ try {
     await tap("Доска заданий");
     await check("board"+width);
     await tap("Назад");
+    await tap("Путь ниндзя");
+    await check("path"+width);
     await tap("Достижения");
     await check("medals"+width);
     await tap("В журнал");

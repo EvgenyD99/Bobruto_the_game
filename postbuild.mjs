@@ -5,6 +5,7 @@ const files = [
   readFileSync("dist/index.html", "utf8").match(/assets\/[^"]+\.css/)[0],
   "face.svg",
   "arena.png",
+  "polygon.webp",
   "actors.png",
   "combat.png",
   "town.webp",

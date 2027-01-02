@@ -30,7 +30,7 @@ try {
       if (i === 11) throw Error("Pages did not serve " + asset);
       await page.waitForTimeout(5000);
     }
-    await page.getByText("Начать экзамен", { exact: false }).click();
+    await page.getByText("Начать обучение", { exact: false }).click();
     const waitTask = (word) =>
       page.waitForFunction(
         (w) => document.querySelector("main").ariaLabel?.includes(w),
@@ -82,7 +82,7 @@ try {
     );
     await page.context().setOffline(true);
     await page.goto(url);
-    await page.getByText("Начать экзамен", { exact: false }).waitFor();
+    await page.getByText("Начать обучение", { exact: false }).waitFor();
     await page.evaluate(() =>
       localStorage.setItem(
         "bobruto-v1",
@@ -164,6 +164,7 @@ try {
     await choose("Бестиарий");
     assert.equal(await page.locator(".medals > span").count(), 2);
     await choose("В журнал");
+    await choose("Путь ниндзя");
     await choose("Достижения");
     assert.equal(await page.locator(".medals > span").count(), 8);
     await choose("В журнал");

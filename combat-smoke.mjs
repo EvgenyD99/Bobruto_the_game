@@ -33,6 +33,29 @@ try {
   await page.goto(url+"#balance");
   await page.selectOption("#foe",{label:"Ивао"});
   await page.selectOption("#level",{index:14});
+  // Throw once during the guard. The shuriken must vanish without damaging Ivao.
+  await click("Начать бой");
+  await see("Вертушка");
+  await hold("k");
+  await page.waitForTimeout(220);
+  await release("k");
+  await see("Следи за жестом");
+  await see("2600 ОЗ");
+  await page.keyboard.press("Escape");
+  await click("Настройки боя");
+  await page.selectOption("#start",{label:"Фаза II"});
+  await click("Начать бой");
+  await see("Встань в круг");
+  await page.keyboard.press("e");
+  await see("Шаг наставника");
+  await hold("s");
+  await see("Веер");
+  await release("s");
+  await page.keyboard.press("Escape");
+  assert.match(await page.locator("section").innerText(),/Пропущено ударов 0/);
+  await click("Настройки боя");
+  await page.selectOption("#start",{label:"С начала"});
+  console.log("Ивао · блок снаряда и уход из сектора шага ✓");
   for(const weapon of ["Палка","Дубинка","Катана"]) {
     if(weapon!=="Палка") await page.getByLabel(weapon).check();
     await click("Начать бой");
