@@ -720,6 +720,7 @@ export function village(
       if (dirty) checkpoint();
       return;
     }
+    const approachingGate = player.toArena && distance(s, arena) >= 58;
     dirty = true;
     step = Math.sin(time * 16);
     if (path.length) {
@@ -752,7 +753,7 @@ export function village(
         speed -= 2;
       }
     }
-    if (time - lastSave > 0.6) checkpoint();
+    if ((approachingGate && distance(s, arena) < 58) || time - lastSave > 0.6) checkpoint();
   }
   function badge(
     text: string,

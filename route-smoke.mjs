@@ -64,6 +64,10 @@ try {
   await tap("★ Полигон");
   const arrive = () => page.waitForFunction(()=>document.querySelector("main").ariaLabel?.endsWith(" · Полигон"),null,{timeout:45000});
   await arrive();
+  await page.evaluate(() => navigator.locks.request("bobruto-v1", () => {
+    const {x,y} = JSON.parse(localStorage["bobruto-v1"]).village;
+    if (Math.hypot(x-1084,y-704) >= 58) throw Error("Gate position not saved");
+  }));
   await shot("gate");
   await page.reload();
   await tap("К полигону");
