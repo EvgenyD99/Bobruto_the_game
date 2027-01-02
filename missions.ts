@@ -1,3 +1,4 @@
+import { prologue } from "./prologue";
 import { gameTime } from "./interruptions";
 import { newForge, forge, bonus, lessonText } from "./forge";
 import { beasts, noLoot, type Beast } from "./forest";
@@ -140,7 +141,7 @@ export function missions(
         "<br>" + (ready ? "✓ Рекомендация Ивао" : "Рекомендация · Ночная смена у шлюза") +
         "<br>" + (xp ? "До уровня 15 ещё " + xp + " опыта" : "✓ Уровень 15") +
         "<br>Экзамен на тюнина · " + (ready && !xp ? (p.examStep ? "начат" : "доступен в журнале") : "закрыт")),
-      [...(p.won ? [["Достижения", () => achievements(back, exit)] as Option] : []), [exit, back]]);
+      [["Пролог", () => prologue(document.querySelector("#screen")!, true, () => path(back, exit))], ...(p.won ? [["Достижения", () => achievements(back, exit)] as Option] : []), [exit, back]]);
   }
   function achievements(back: () => void, exit: string) {
     const list = badges();

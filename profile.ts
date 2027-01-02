@@ -7,7 +7,7 @@ const damaged = key + "-damaged";
 const fresh = () => ({
   ...newProgress(),
   level: 1, str: 0, mana: 0, speed: 0, hp: 0,
-  tail: false, awake: false, won: false, toArena: false,
+  tail: false, awake: false, won: false, toArena: false, prologueSeen: false,
   village: { ...initial },
   academy: { stage: 0, pack: 0, kills: 0, seconds: 0, perk: false },
   bossRetry: null as { kills: number; elapsed: number } | null,
@@ -82,6 +82,7 @@ function decode(raw: string) {
   if (data.chunin) { data.level=16; data.won=true; }
   if (data.won || data.academy.stage || data.bossRetry) data.toArena = false;
   if (data.toArena) data.village.room = 0;
+  if (data.won || data.academy.stage || data.bossRetry || data.toArena || data.level > 1) data.prologueSeen = true;
   return {data,repaired};
 }
 

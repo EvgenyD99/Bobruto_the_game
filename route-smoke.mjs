@@ -55,6 +55,7 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0]);
   await page.getByRole("button",{name:/Начать обучение/}).tap();
+  await tap("Пропустить");
   const play = () => page.evaluate(()=>window.playRound());
   const first = await play();
   assert.equal(first[0],-2,JSON.stringify(first));

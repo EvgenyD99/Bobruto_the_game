@@ -1,3 +1,4 @@
+import { prologue } from "./prologue";
 import { polygon, polygonReady } from "./polygon";
 import { beep, enableEffects, soundButton } from "./effects";
 import { guardianWarning, ramHit, volley } from "./guardian";
@@ -329,7 +330,7 @@ function menu() {
       (data.won
         ? data.chunin ? "<br>Глава 1 завершена" : "<br>Выпускной экзамен сдан · Путь генина"
         : data.toArena ? "<br>Обучение пройдено · Полигон у плотины" : "<br>Глава 1 · Выпускной экзамен") +
-      " · v0.7.0",
+      " · v0.8.0",
     [
       ...(data.won ? [["В деревню", visit] as [string, () => void]] : []),
       [
@@ -341,12 +342,19 @@ function menu() {
           else if (a.stage) resumeAcademy();
           else if (data.toArena) visit();
           else if (data.won) beginArena();
-          else start(0);
+          else if (data.prologueSeen) start(0);
+          else prologue(screen, false, () => {
+            data.prologueSeen = true;
+            save();
+            clear();
+            start(0);
+          });
         },
       ],
       ["Инвентарь", () => progress.bag(menu)],
       ["?", help],
       ["Тренировка", () => training()],
+      ...(!tour && data.prologueSeen ? [["Пролог", () => prologue(screen, true, menu)] as [string, () => void]] : []),
       ...(data.bossRetry || a.stage
         ? [["Начать экзамен заново", () => panel("<h2>С начала?</h2>",
             "Вернёшься к первой кукле. Уровень и умения останутся.",

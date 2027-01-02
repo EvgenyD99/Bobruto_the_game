@@ -31,6 +31,7 @@ try {
       await page.waitForTimeout(5000);
     }
     await page.getByText("Начать обучение", { exact: false }).click();
+    await page.getByRole("button", { name: "Пропустить", exact: true }).click();
     const waitTask = (word) =>
       page.waitForFunction(
         (w) => document.querySelector("main").ariaLabel?.includes(w),
